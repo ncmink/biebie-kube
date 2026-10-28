@@ -38,8 +38,8 @@ func TestSuccessfulLaunchReportsNoError(t *testing.T) {
 	if err := launcher.ConnectProfile(context.Background(), "smoi-vpn", "smoi"); err != nil {
 		t.Fatalf("ConnectProfile: %v", err)
 	}
-	if !strings.HasPrefix(opened, "biebie-access://connect?") {
-		t.Fatalf("expected a biebie-access connect link, got %q", opened)
+	if !strings.HasPrefix(opened, "tobiro://connect?") {
+		t.Fatalf("expected a tobiro connect link, got %q", opened)
 	}
 	// The profile travels; nothing else is allowed to.
 	if !strings.Contains(opened, "profile=smoi-vpn") {

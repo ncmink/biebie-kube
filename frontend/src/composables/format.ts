@@ -117,7 +117,7 @@ export function stateDot(state: ClusterState | undefined): string {
 }
 
 /**
- * Biebie Access connectivity, in the same dot vocabulary as everything else.
+ * JANUZ connectivity, in the same dot vocabulary as everything else.
  *
  * Disconnected is a warning rather than a neutral state because these maps are
  * only consulted for a cluster that declared it needs a customer network: the
@@ -136,10 +136,10 @@ export function accessHealth(state: AccessConnectionState | undefined): Health {
 }
 
 const accessLabels: Partial<Record<AccessConnectionState, string>> = {
-  [AccessConnectionState.AccessConnected]: 'Connected via Biebie Access',
-  [AccessConnectionState.AccessConnecting]: 'Biebie Access is connecting…',
+  [AccessConnectionState.AccessConnected]: 'Connected via JANUZ',
+  [AccessConnectionState.AccessConnecting]: 'JANUZ is connecting…',
   [AccessConnectionState.AccessDisconnected]: 'Customer network required',
-  [AccessConnectionState.AccessFailed]: 'Biebie Access could not connect',
+  [AccessConnectionState.AccessFailed]: 'JANUZ could not connect',
   [AccessConnectionState.AccessUnknown]: 'Customer network required',
 }
 

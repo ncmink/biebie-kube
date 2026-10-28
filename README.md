@@ -2,7 +2,7 @@
 
 Kubernetes desktop workspace for DevOps engineers who operate clusters across
 many customers. Part of the **biebie.net** product family, and a sibling to
-[Biebie Access](../biebie-access).
+[JANUZ](../januz).
 
 Biebie Kube **is not a VPN client**. It never speaks Forcepoint, Ivanti or
 FortiClient. When a cluster sits behind a customer network, it asks Biebie
@@ -32,7 +32,7 @@ Tailwind CSS v4 · xterm.js · Monaco
 ## The two applications stay separate
 
 ```text
-Biebie Access                        Biebie Kube
+JANUZ                        Biebie Kube
 customer identity                    cluster metadata
 credentials                          Kubernetes sessions
 VPN sessions                         resources, logs, exec
@@ -94,7 +94,7 @@ binds a network interface.
 ## The first end-to-end scenario
 
 ```text
-Biebie Access                            Biebie Kube
+JANUZ                            Biebie Kube
 ────────────────────────────────────────────────────────────────
 SMOI, credential "Ming"
 Forcepoint connected
@@ -123,14 +123,14 @@ would mean asking the engineer to start over.
 A cluster that cannot be reached says which layer failed, and offers the fix:
 
 ```text
-Access      ✓  Biebie Access connected
+Access      ✓  JANUZ connected
 Network     ✓  172.16.20.65 reachable
 TCP         ✕  172.16.20.65:6443 timed out
 Kubernetes  –  not tested
 ```
 
-If access is the missing layer, `Connect with Biebie Access` opens
-`biebie-access://connect?profile=…`. When the VPN comes up, Biebie Access emits
+If access is the missing layer, `Connect with JANUZ` opens
+`januz://connect?profile=…`. When the VPN comes up, JANUZ emits
 an `AccessSessionChanged` event and Biebie Kube retries the cluster on its own.
 Neither application restarts.
 
@@ -160,7 +160,7 @@ biebie-kube/
 ├── service_resource.go    tables, YAML, actions, pods, events, overview, search
 ├── service_stream.go      logs, terminals, port forwards
 ├── service_argocd.go      Argo CD dashboard, sync, refresh, the UI button
-├── service_access.go      Biebie Access integration and handoffs
+├── service_access.go      JANUZ integration and handoffs
 │
 ├── internal/
 │   ├── domain/            models shared across services
@@ -176,8 +176,8 @@ biebie-kube/
 │   ├── portforward/       loopback-only sessions
 │   └── manifest/          read, diff, apply
 │
-├── cmd/mock-access/       stands in for Biebie Access in development
-└── cmd/access-smoke/      asks a real Biebie Access everything this app asks
+├── cmd/mock-access/       stands in for JANUZ in development
+└── cmd/access-smoke/      asks a real JANUZ everything this app asks
 ```
 
 The protocol is not in this tree. It is a sibling checkout, shared with Biebie
@@ -187,7 +187,7 @@ Access:
 projects/biebie/
 ├── biebie-protocol/       github.com/ncmink/biebie-protocol — the wire contract
 ├── biebie-kube/           this repository
-└── biebie-access/         the other half
+└── januz/         the other half
 ```
 
 Each `service_*.go` file is a Wails service registered in `main.go`. They hold
@@ -223,7 +223,7 @@ Ungrouped               1 cluster      ← auto-imported contexts start here
 ```
 
 Hiding is presentation only. Nothing is deleted, an open session and its tab
-survive it, a hidden cluster still connects, and a handoff from Biebie Access
+survive it, a hidden cluster still connects, and a handoff from JANUZ
 still resolves to it — matching keys off identifiers, never off what the list
 happens to be showing. `internal/cluster/group_test.go` holds that line.
 
@@ -1138,16 +1138,16 @@ Platform manifests are generated from `build/config.yml`, including the
 `wails3 task common:update:build-assets`; editing a plist or the NSIS script
 directly means the next regeneration silently drops the change.
 
-To exercise the handoff without Biebie Access installed:
+To exercise the handoff without JANUZ installed:
 
 ```bash
 go run ./cmd/mock-access -open
 ```
 
-To check against the real Biebie Access instead, with its own endpoint serving:
+To check against the real JANUZ instead, with its own endpoint serving:
 
 ```bash
-go -C ../biebie-access run ./cmd/endpoint-smoke   # prints a profile id
+go -C ../januz run ./cmd/endpoint-smoke   # prints a profile id
 go run ./cmd/access-smoke <connection id or name>
 ```
 
@@ -1155,9 +1155,9 @@ That speaks the real protocol on the real endpoint, so what it proves locally
 is what happens in production.
 
 A cluster may name its connection instead of carrying the id, because the id is
-a UUID and the name is what Biebie Access actually shows. Biebie Access resolves
+a UUID and the name is what JANUZ actually shows. JANUZ resolves
 either, and `access.connect` replies with the id it resolved to; the cluster
 record is rewritten to that id the first time it comes back. Only the id is
-stable, and every state change Biebie Access announces uses it — a cluster left
+stable, and every state change JANUZ announces uses it — a cluster left
 holding the name would not recognise its own customer network coming up, and
 would never retry on its own.

@@ -46,14 +46,14 @@ onMounted(async () => {
   await forwards.load()
 
   /**
-   * A handoff from Biebie Access has already chosen the customer and cluster,
+   * A handoff from JANUZ has already chosen the customer and cluster,
    * so this navigates straight there rather than returning the user to a list
    * and asking them to pick the same thing again.
    */
   on(events.openCluster, async (result) => {
     if (result.unmatched || !result.clusterId) {
       ui.say(
-        `Biebie Access opened ${result.context.customerName} / ${result.context.clusterName}, which is not configured here yet. Add it to continue.`,
+        `JANUZ opened ${result.context.customerName} / ${result.context.clusterName}, which is not configured here yet. Add it to continue.`,
         'bad',
       )
       await router.push({ name: 'clusters' })

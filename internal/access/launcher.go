@@ -13,7 +13,7 @@ import (
 	"github.com/ncmink/biebie-protocol/deeplink"
 )
 
-// Launcher opens Biebie Access from Biebie Kube.
+// Launcher opens Tobiro from Biebie Kube.
 //
 // The only thing that travels is a profile identifier. A deep link is visible
 // to the shell and to anything that logs process arguments, so it can never
@@ -27,14 +27,14 @@ type Launcher struct {
 // NewLauncher creates a launcher for this platform.
 func NewLauncher() *Launcher { return &Launcher{open: openURL} }
 
-// ConnectProfile asks the desktop to open Biebie Access at a profile.
+// ConnectProfile asks the desktop to open Tobiro at a profile.
 func (l *Launcher) ConnectProfile(ctx context.Context, profileID, customerID string) error {
 	link, err := deeplink.ConnectAccess(profileID, customerID)
 	if err != nil {
 		return err
 	}
 	if err := l.open(ctx, link); err != nil {
-		return fmt.Errorf("open Biebie Access: %w", err)
+		return fmt.Errorf("open Tobiro: %w", err)
 	}
 	return nil
 }
@@ -70,7 +70,7 @@ func openURL(ctx context.Context, url string) error {
 // without a registered URL scheme.
 func runHandler(_ context.Context, cmd *exec.Cmd) error {
 	// The handler explains itself on stderr — "No application knows how to open
-	// URL biebie-access://..." — which is more use to the engineer than an exit
+	// URL tobiro://..." — which is more use to the engineer than an exit
 	// status.
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -97,12 +97,15 @@ func runHandler(_ context.Context, cmd *exec.Cmd) error {
 	}
 }
 
-// Installed reports whether Biebie Access appears to be installed, so the UI
-// can offer installation instructions instead of a button that does nothing.
+// Installed reports whether Tobiro (or a legacy access app) appears to be
+// installed, so the UI can offer installation instructions instead of a
+// button that does nothing.
 func Installed() bool {
 	switch runtime.GOOS {
 	case "darwin":
 		for _, path := range []string{
+			"/Applications/Tobiro.app",
+			"/Applications/JANUZ.app",
 			"/Applications/Biebie Access.app",
 			"/Applications/biebie-access.app",
 		} {
@@ -112,9 +115,22 @@ func Installed() bool {
 		}
 		return false
 	case "windows":
-		return pathExists(`C:\Program Files\Biebie Access\Biebie Access.exe`)
+		for _, path := range []string{
+			`C:\Program Files\Tobiro\Tobiro.exe`,
+			`C:\Program Files\JANUZ\JANUZ.exe`,
+			`C:\Program Files\Biebie Access\Biebie Access.exe`,
+		} {
+			if pathExists(path) {
+				return true
+			}
+		}
+		return false
 	default:
-		path, err := exec.LookPath("biebie-access")
-		return err == nil && strings.TrimSpace(path) != ""
+		for _, name := range []string{"tobiro", "januz", "biebie-access"} {
+			if path, err := exec.LookPath(name); err == nil && strings.TrimSpace(path) != "" {
+				return true
+			}
+		}
+		return false
 	}
 }

@@ -25,9 +25,9 @@ const opening = computed(() => clusters.accessOpening(cluster.value?.access.prof
 
 /** The button says what it is waiting on rather than inviting another click. */
 const accessButton = computed(() => {
-  if (clusters.accessAsked[cluster.value?.access.profileId ?? '']) return 'Opening Biebie Access…'
+  if (clusters.accessAsked[cluster.value?.access.profileId ?? '']) return 'Opening JANUZ…'
   if (opening.value) return 'Connecting…'
-  return 'Connect with Biebie Access'
+  return 'Connect with JANUZ'
 })
 
 onMounted(() => clusters.open(props.clusterId))
@@ -43,7 +43,7 @@ async function connectAccess() {
   if (!cluster.value) return
   try {
     await clusters.connectWithAccess(cluster.value)
-    ui.say('Asked Biebie Access to connect this customer. This cluster will retry on its own.')
+    ui.say('Asked JANUZ to connect this customer. This cluster will retry on its own.')
   } catch (error) {
     ui.say(message(error), 'bad')
   }

@@ -25,7 +25,7 @@ const access = computed(() =>
 /** opening is true from the click until the network is up or the ask lapses. */
 const opening = computed(() => clusters.accessOpening(props.cluster.access.profileId ?? ''))
 
-/** launching is the narrower gap before Biebie Access has said anything back. */
+/** launching is the narrower gap before JANUZ has said anything back. */
 const launching = computed(() =>
   Boolean(clusters.accessAsked[props.cluster.access.profileId ?? '']),
 )
@@ -41,24 +41,24 @@ const accessDot = computed(() => {
 
 const accessText = computed(() => {
   if (!props.cluster.access.required) return 'Not required'
-  if (launching.value) return 'Opening Biebie Access…'
+  if (launching.value) return 'Opening JANUZ…'
   const state = access.value
   if (!state) return 'Checking…'
-  if (!state.installed) return 'Biebie Access is not running'
+  if (!state.installed) return 'JANUZ is not running'
   return accessLabel(state.status.state)
 })
 
 /** The button says what it is waiting on rather than inviting another click. */
 const accessButton = computed(() => {
-  if (launching.value) return 'Opening Biebie Access…'
+  if (launching.value) return 'Opening JANUZ…'
   if (opening.value) return 'Connecting…'
-  return 'Connect with Biebie Access'
+  return 'Connect with JANUZ'
 })
 
 async function connectAccess() {
   try {
     await clusters.connectWithAccess(props.cluster)
-    ui.say('Asked Biebie Access to connect this customer. BiebieKube will retry on its own.')
+    ui.say('Asked JANUZ to connect this customer. BiebieKube will retry on its own.')
   } catch (error) {
     ui.say(message(error), 'bad')
   }

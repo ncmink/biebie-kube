@@ -35,7 +35,7 @@ const importPath = ref('')
 const saving = ref(false)
 const error = ref('')
 
-// The connections Biebie Access holds, so the profile can be picked rather than
+// The connections JANUZ holds, so the profile can be picked rather than
 // typed. An identifier typed by hand is the one field here whose mistakes are
 // invisible: the cluster looks configured and only fails later, as a Connect
 // button that never connects.
@@ -48,7 +48,7 @@ const contexts = computed(() => selected.value?.contexts ?? [])
 /**
  * Whether the profile has to be typed.
  *
- * Biebie Access being closed must not stop a cluster being configured, so the
+ * JANUZ being closed must not stop a cluster being configured, so the
  * text field stays as the fallback — and it is also what keeps an identifier
  * that was already saved editable when it no longer matches anything on this
  * machine.
@@ -148,7 +148,7 @@ async function refresh() {
     error.value = message(err)
   }
 
-  // Separate from the kubeconfigs above, and deliberately silent: Biebie Access
+  // Separate from the kubeconfigs above, and deliberately silent: JANUZ
   // being closed is the ordinary case, and it costs this form nothing. The
   // picker simply becomes a text field.
   try {
@@ -390,7 +390,7 @@ async function save() {
             <span>
               <span class="text-sm text-ink">This cluster needs a customer network</span>
               <span class="mt-0.5 block text-xs leading-relaxed text-ink-muted">
-                BiebieKube will ask Biebie Access whether the profile is connected before it tries
+                BiebieKube will ask JANUZ whether the profile is connected before it tries
                 Kubernetes, and will retry by itself once it comes up. Leave this off for local
                 clusters.
               </span>
@@ -398,7 +398,7 @@ async function save() {
           </label>
           <template v-if="requiresAccess">
             <!--
-              Picked from what Biebie Access actually holds when it is running,
+              Picked from what JANUZ actually holds when it is running,
               typed when it is not. The identifier has to match exactly, and
               nothing tells the engineer when it does not.
             -->
@@ -431,13 +431,13 @@ async function save() {
               <input
                 v-model="accessProfileId"
                 class="mt-3 h-10 w-full rounded-lg border border-line bg-surface-1 px-3 font-mono text-sm text-ink outline-none focus:border-brand"
-                placeholder="Biebie Access connection name or id"
+                placeholder="JANUZ connection name or id"
               />
               <p class="mt-2 text-xs text-ink-muted">
                 {{
                   accessProfiles.length
-                    ? 'This does not match the name or id of any connection in Biebie Access. Clear it to pick from the list.'
-                    : 'Biebie Access is not running, so its connections cannot be listed. Its connection name works here, and is replaced with the stable id once Biebie Access confirms it.'
+                    ? 'This does not match the name or id of any connection in JANUZ. Clear it to pick from the list.'
+                    : 'JANUZ is not running, so its connections cannot be listed. Its connection name works here, and is replaced with the stable id once JANUZ confirms it.'
                 }}
               </p>
             </template>

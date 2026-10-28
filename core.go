@@ -23,6 +23,7 @@ import (
 	"biebie-kube/internal/argocd"
 	"biebie-kube/internal/authoring"
 	"biebie-kube/internal/autoimport"
+	"biebie-kube/internal/certhealth"
 	"biebie-kube/internal/cluster"
 	"biebie-kube/internal/domain"
 	"biebie-kube/internal/git"
@@ -89,6 +90,7 @@ type Core struct {
 	authoring *authoring.Service
 	policy    *policy.Service
 	incident  *incident.Service
+	certhealth *certhealth.Service
 	ai        *ai.Service
 	views     *views.Repository
 
@@ -160,7 +162,8 @@ func NewCore() (*Core, error) {
 		},
 		func(p domain.OperationPolicy) { emit(policy.EventPolicyChanged, p) },
 	)
-	core.incident = incident.NewService(core.clusters, core.resources)
+	core.certhealth = certhealth.NewService(core.clusters, st)
+	core.incident = incident.NewService(core.clusters, core.resources, core.certhealth)
 	core.ai = ai.NewService(st, core.resources, core.incident, events)
 
 	// Opening the Argo CD UI is a port forward like any other, so the Argo CD

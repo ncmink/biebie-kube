@@ -19,6 +19,7 @@ import {
   LogService,
   PortForwardService,
   ResourceService,
+  CertHealthService,
   TerminalService,
 } from '@bindings/biebie-kube'
 import type { ArgoAppRef } from '@bindings/biebie-kube/internal/domain/models'
@@ -104,6 +105,13 @@ export const api = {
   overview: ResourceService.GetClusterOverview,
   search: list(ResourceService.SearchResources),
   explainResource: ResourceService.ExplainResource,
+
+  certificateHealth: CertHealthService.GetCertificateHealthReport,
+  refreshCertificateHealth: CertHealthService.RefreshCertificateHealthReport,
+  importCertificateNodeData: CertHealthService.ImportCertificateNodeData,
+  clearCertificateNodeImport: CertHealthService.ClearCertificateNodeImport,
+  certificateHealthSettings: CertHealthService.GetCertificateHealthSettings,
+  setCertificateHealthSettings: CertHealthService.SetCertificateHealthSettings,
 
   listCLIs: list(AIService.ListCLIs),
   aiSettings: AIService.AISettings,

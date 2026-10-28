@@ -26,6 +26,10 @@ type EvidenceBundle struct {
 	Inspect    *domain.ResourceInspect
 	Properties map[string]string
 
+	// Certificate health enrichment (optional).
+	CertCSRs   []domain.CSRRecord
+	CertClient *domain.CertRecord
+
 	Evidence []domain.IncidentEvidence
 	Scopes   []string
 	Missing  []string

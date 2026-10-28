@@ -219,6 +219,26 @@ onUnmounted(() => {
       Overview
     </RouterLink>
 
+    <RouterLink
+      :to="{ name: 'certificates', params: { clusterId } }"
+      class="mt-0.5 flex items-center gap-2 rounded-md px-2 py-1.5"
+      :class="
+        route.name === 'certificates'
+          ? 'bg-brand/15 text-ink'
+          : 'text-ink-muted hover:bg-surface-2 hover:text-ink'
+      "
+    >
+      <svg viewBox="0 0 16 16" class="size-3.5 shrink-0" fill="none" aria-hidden="true">
+        <path
+          d="M8 2.5l4.5 2.6v3.8c0 2.4-1.7 4.1-4.5 4.9-2.8-.8-4.5-2.5-4.5-4.9V5.1L8 2.5z"
+          stroke="currentColor"
+          stroke-width="1.2"
+        />
+        <path d="M6 8h4M8 6v4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+      </svg>
+      Certificates
+    </RouterLink>
+
     <template v-for="entry in tree" :key="entry.type === 'item' ? entry.kind.kind : entry.category">
       <RouterLink
         v-if="entry.type === 'item'"

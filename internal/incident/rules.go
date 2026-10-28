@@ -19,6 +19,7 @@ func Analyze(bundle EvidenceBundle) []domain.IncidentFinding {
 	}
 	if bundle.Node != nil {
 		findings = append(findings, nodeRules(bundle)...)
+		findings = append(findings, certRules(bundle)...)
 	}
 
 	findings = append(findings, eventRules(bundle)...)

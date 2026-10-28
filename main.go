@@ -82,6 +82,7 @@ func main() {
 			application.NewService(appService),
 			application.NewService(&ClusterService{core: core}),
 			application.NewService(&ResourceService{core: core}),
+			application.NewService(&CertHealthService{core: core}),
 			application.NewService(&LogService{core: core}),
 			application.NewService(&TerminalService{core: core}),
 			application.NewService(&PortForwardService{core: core}),

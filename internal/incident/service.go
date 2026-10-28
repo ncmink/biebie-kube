@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"biebie-kube/internal/certhealth"
 	"biebie-kube/internal/cluster"
 	"biebie-kube/internal/domain"
 	"biebie-kube/internal/resources"
@@ -17,11 +18,12 @@ import (
 type Service struct {
 	clusters  *cluster.Manager
 	resources *resources.Service
+	certs     *certhealth.Service
 }
 
 // NewService wires the incident analyser.
-func NewService(clusters *cluster.Manager, resources *resources.Service) *Service {
-	return &Service{clusters: clusters, resources: resources}
+func NewService(clusters *cluster.Manager, resources *resources.Service, certs *certhealth.Service) *Service {
+	return &Service{clusters: clusters, resources: resources, certs: certs}
 }
 
 // Explain collects evidence and runs deterministic rules for one resource.
@@ -128,6 +130,17 @@ func (s *Service) collectNode(ctx context.Context, clusterID string, ref domain.
 			bundle.noteScope("Network agent pods")
 		}
 		s.collectStuckPodEvents(ctx, clusterID, pods.Stuck, bundle)
+	}
+
+	if s.certs != nil {
+		if csrs, err := s.certs.CSRsForNode(ctx, clusterID, ref.Name); err == nil && len(csrs) > 0 {
+			bundle.CertCSRs = csrs
+			bundle.noteScope("Certificate signing requests")
+		}
+		if client := s.certs.ImportedKubeletClient(clusterID, ref.Name); client != nil {
+			bundle.CertClient = client
+			bundle.noteScope("Imported kubelet client certificate")
+		}
 	}
 
 	events, err := s.resources.NodeEvents(ctx, clusterID, ref.Name)

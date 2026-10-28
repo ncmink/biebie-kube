@@ -55,6 +55,44 @@ type Data struct {
 
 	// AI holds Ask AI CLI preferences and per-CLI acknowledgements.
 	AI AISettingsRecord `json:"ai,omitempty"`
+
+	// CertHealth holds per-cluster certificate health choices: a provider
+	// override and an optional Prometheus service reference.
+	CertHealth []CertHealthRecord `json:"certHealth,omitempty"`
+}
+
+// CertHealthRecord is one cluster's certificate health settings.
+type CertHealthRecord struct {
+	ClusterID string                    `json:"clusterId"`
+	Settings  domain.CertHealthSettings `json:"settings"`
+}
+
+// CertHealthSettings returns the stored settings for one cluster.
+func (s *Store) CertHealthSettings(clusterID string) domain.CertHealthSettings {
+	for _, r := range s.Read().CertHealth {
+		if r.ClusterID == clusterID {
+			return r.Settings
+		}
+	}
+	return domain.CertHealthSettings{}
+}
+
+// SetCertHealthSettings replaces one cluster's settings; empty settings
+// remove the record.
+func (s *Store) SetCertHealthSettings(clusterID string, settings domain.CertHealthSettings) error {
+	return s.Update(func(d *Data) error {
+		var kept []CertHealthRecord
+		for _, r := range d.CertHealth {
+			if r.ClusterID != clusterID {
+				kept = append(kept, r)
+			}
+		}
+		if settings.ProviderOverride != "" || settings.Prometheus != nil {
+			kept = append(kept, CertHealthRecord{ClusterID: clusterID, Settings: settings})
+		}
+		d.CertHealth = kept
+		return nil
+	})
 }
 
 // AISettingsRecord persists Ask AI settings (omitempty keeps schema stable).
@@ -297,6 +335,14 @@ func (d Data) clone() Data {
 	}
 	out.Customers = append([]CustomerRecord(nil), d.Customers...)
 	out.SeenContexts = append([]SeenContextRecord(nil), d.SeenContexts...)
+	out.CertHealth = make([]CertHealthRecord, len(d.CertHealth))
+	for i, r := range d.CertHealth {
+		out.CertHealth[i] = r
+		if r.Settings.Prometheus != nil {
+			ref := *r.Settings.Prometheus
+			out.CertHealth[i].Settings.Prometheus = &ref
+		}
+	}
 
 	// The flag is copied through a new pointer so a caller mutating the clone
 	// cannot reach into the document the store still holds.

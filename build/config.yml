@@ -10,14 +10,14 @@ info:
   productIdentifier: "net.biebie.kube"
   description: "Kubernetes workspace for the biebie.net family."
   copyright: "© 2026, Biebie"
-  comments: "Opens customer clusters handed over by Biebie Access."
-  version: "0.2.23"
+  comments: "Opens customer clusters handed over by Tobiro."
+  version: "0.2.24"
   # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)
   #                               # Should match the name of your .icon file without the extension
   #                               # If not set and Assets.car exists, defaults to "appicon"
 
 # There is no iOS or Android configuration here. Biebie Kube needs a local
-# kubeconfig, a Unix socket to Biebie Access and loopback ports for forwarding,
+# kubeconfig, a Unix socket to Tobiro and loopback ports for forwarding,
 # none of which a mobile sandbox provides.
 
 # Dev mode configuration
@@ -53,7 +53,7 @@ dev_mode:
 # kubeconfigs it reads are chosen inside the application.
 fileAssociations:
 
-# The deep link Biebie Access uses to hand over a customer and cluster.
+# The deep link Tobiro uses to hand over a customer and cluster.
 # Declaring it here rather than editing each platform's manifest by hand means
 # `wails3 task common:update:build-assets` cannot quietly drop the registration
 # that the whole handoff depends on.

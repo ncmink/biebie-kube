@@ -13,6 +13,20 @@ export interface ReleaseNote {
 /** Newest first. Add an entry when shipping a user-visible release. */
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '0.2.24',
+    date: '2026-11-04',
+    highlights: [
+      {
+        title: 'Tobiro integration',
+        detail:
+          'Customer network access now talks to Tobiro (formerly Biebie Access) over the shared biebie-protocol contract—connect, status, and cluster handoffs use the same local IPC and deep links as the Tobiro desktop app.',
+      },
+    ],
+    fixes: [
+      'UI and cluster flows consistently refer to Tobiro when VPN or SSH access is required.',
+    ],
+  },
+  {
     version: '0.2.23',
     date: '2026-10-25',
     highlights: [

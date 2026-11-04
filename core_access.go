@@ -7,7 +7,7 @@ import (
 	"biebie-kube/internal/domain"
 )
 
-// accessCoordinator tracks Biebie Access launches and retries that must not
+// accessCoordinator tracks Tobiro launches and retries that must not
 // race or duplicate one another.
 type accessCoordinator struct {
 	mu sync.Mutex
@@ -69,13 +69,13 @@ func (a *accessCoordinator) endRetry(profileID string) {
 	a.mu.Unlock()
 }
 
-// noteAccessLaunched records that Biebie Access was cold-launched for a profile
+// noteAccessLaunched records that Tobiro was cold-launched for a profile
 // identifier that may still be a connection name rather than a UUID.
 func (c *Core) noteAccessLaunched(profileID string) {
 	c.accessCoord.noteLaunched(profileID)
 }
 
-// reconcileAccessProfile rewrites connection names to the UUID Biebie Access
+// reconcileAccessProfile rewrites connection names to the UUID Tobiro
 // reports, including when the notification arrives before direct IPC could
 // resolve the reference.
 func (c *Core) reconcileAccessProfile(ctx context.Context, profileUUID string) {

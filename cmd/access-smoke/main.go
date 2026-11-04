@@ -1,8 +1,8 @@
-// Command access-smoke asks the real Biebie Access endpoint everything Biebie
+// Command access-smoke asks the real Tobiro endpoint everything Biebie
 // Kube asks it, using this application's own client.
 //
 // It is a development tool for checking the integration end to end against a
-// running Biebie Access. Nothing in the application imports it.
+// running Tobiro. Nothing in the application imports it.
 package main
 
 import (

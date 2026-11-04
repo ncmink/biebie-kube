@@ -7,7 +7,7 @@
 		<key>CFBundleExecutable</key>
 		<string>biebie-kube</string>
 		<key>CFBundleGetInfoString</key>
-		<string>Opens customer clusters handed over by Biebie Access.</string>
+		<string>Opens customer clusters handed over by Tobiro.</string>
 		<key>CFBundleIconFile</key>
 		<string>icons</string>
 		<key>CFBundleIconName</key>

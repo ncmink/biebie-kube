@@ -241,7 +241,7 @@ onMounted(loadMeta)
       <hr class="border-line" />
 
       <div class="grid grid-cols-[9.5rem_1fr] items-start gap-x-5 gap-y-3.5 text-sm">
-        <span class="pt-0.5 text-right font-medium text-ink-muted">JANUZ:</span>
+        <span class="pt-0.5 text-right font-medium text-ink-muted">Tobiro:</span>
         <div>
           <p class="text-sm text-ink">
             {{ accessInstalled ? 'Installed & ready' : 'Not installed' }}
@@ -249,7 +249,7 @@ onMounted(loadMeta)
           <p class="mt-0.5 text-xs text-ink-faint">
             {{
               accessInstalled
-                ? 'Clusters that require a customer VPN can ask JANUZ to connect automatically.'
+                ? 'Clusters that require a customer VPN can ask Tobiro to connect automatically.'
                 : 'Clusters that do not require customer VPN access continue to work normally.'
             }}
           </p>

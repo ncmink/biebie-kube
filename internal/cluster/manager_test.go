@@ -155,10 +155,10 @@ func TestMissingAccessApplicationIsExplainedNotCrashed(t *testing.T) {
 	}
 }
 
-// Biebie Access is one way onto a customer network, not the only one. An
+// Tobiro is one way onto a customer network, not the only one. An
 // engineer on site, on the customer's own VPN client, or in front of an
 // endpoint that turned out to be public must still be able to open the cluster
-// on a machine where Biebie Access was never installed.
+// on a machine where Tobiro was never installed.
 func TestClusterOpensOverANetworkBiebieAccessNeverBroughtUp(t *testing.T) {
 	repo := newRepo(t)
 	cluster := addCluster(t, repo, domain.ClusterInput{
@@ -191,7 +191,7 @@ func TestClusterOpensOverANetworkBiebieAccessNeverBroughtUp(t *testing.T) {
 	}
 }
 
-// The offer of Biebie Access is still worth making once the network has been
+// The offer of Tobiro is still worth making once the network has been
 // tried and stayed silent, and the profile has to travel with it or the UI has
 // no button to show.
 func TestSilentNetworkWithoutBiebieAccessStillOffersIt(t *testing.T) {
@@ -211,7 +211,7 @@ func TestSilentNetworkWithoutBiebieAccessStillOffersIt(t *testing.T) {
 	if session.Diagnosis.AccessProfileID != "smoi-vpn" {
 		t.Fatalf("the diagnosis must name the profile the UI should offer: %+v", session.Diagnosis)
 	}
-	if !strings.Contains(session.Diagnosis.Detail, "Biebie Access is not running") {
+	if !strings.Contains(session.Diagnosis.Detail, "Tobiro is not running") {
 		t.Fatalf("detail = %q, want the reason the network could not be confirmed", session.Diagnosis.Detail)
 	}
 }
@@ -234,7 +234,7 @@ func TestClusterWithoutAccessRequirementSkipsBiebieAccess(t *testing.T) {
 	asked := len(access.asked)
 	access.mu.Unlock()
 	if asked != 0 {
-		t.Fatal("a local cluster must not consult Biebie Access")
+		t.Fatal("a local cluster must not consult Tobiro")
 	}
 	// Nothing is listening on that port, so the attempt stops at the TCP probe
 	// rather than reporting a Kubernetes problem.
@@ -414,8 +414,8 @@ func TestProductionSortsAfterOtherEnvironments(t *testing.T) {
 	}
 }
 
-// A connection may be configured by the name Biebie Access shows, which is
-// readable but not what Biebie Access reports state changes under. Adopting the
+// A connection may be configured by the name Tobiro shows, which is
+// readable but not what Tobiro reports state changes under. Adopting the
 // identifier is what lets the two sides recognise the same tunnel.
 func TestAdoptingAnIdentifierRewritesEveryClusterThatUsedTheName(t *testing.T) {
 	repo := newRepo(t)
@@ -511,7 +511,7 @@ func TestWaitingClustersAreRetriedUnderTheAdoptedIdentifier(t *testing.T) {
 
 	asked := access.taken()
 	if len(asked) < 2 {
-		t.Fatalf("Biebie Access was asked %v, want a second question from the retry", asked)
+		t.Fatalf("Tobiro was asked %v, want a second question from the retry", asked)
 	}
 }
 

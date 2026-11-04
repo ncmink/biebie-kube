@@ -18,14 +18,14 @@ import (
 // resumeProbeTimeout bounds the API check after sleep or network recovery.
 const resumeProbeTimeout = 5 * time.Second
 
-// AccessChecker is how the lifecycle asks Biebie Access whether a customer
+// AccessChecker is how the lifecycle asks Tobiro whether a customer
 // network is up.
 //
-// It is an interface because Biebie Kube must run with Biebie Access absent,
+// It is an interface because Biebie Kube must run with Tobiro absent,
 // stopped, or replaced by a test double — and because Biebie Kube must never
 // contain VPN logic of its own.
 type AccessChecker interface {
-	// Installed reports whether Biebie Access is reachable at all.
+	// Installed reports whether Tobiro is reachable at all.
 	Installed(ctx context.Context) bool
 
 	// Status reports one profile's connectivity. It never returns credentials.
@@ -99,7 +99,7 @@ type session struct {
 	catalogue []domain.KindInfo
 	kinds     map[domain.Kind]domain.KindInfo
 
-	// apiForward and forwards are what Biebie Access was lending when this
+	// apiForward and forwards are what Tobiro was lending when this
 	// session was established: the local port standing in for the API server,
 	// if any, and everything else the same connection opened.
 	apiForward *bctx.Forward
@@ -421,7 +421,7 @@ func (m *Manager) Connect(ctx context.Context, clusterID string) (domain.Session
 	}
 
 	// Where the API server actually answers. It is the cluster's own address
-	// unless Biebie Access is standing a local port in for it.
+	// unless Tobiro is standing a local port in for it.
 	endpoint, via := network.endpointFor(cluster)
 
 	if elapsed, err := probeTCP(ctx, endpoint); err != nil {
@@ -434,7 +434,7 @@ func (m *Manager) Connect(ctx context.Context, clusterID string) (domain.Session
 		switch {
 		case network.viaTunnel:
 			profileID = cluster.Access.ProfileID
-			detail = "Biebie Access is forwarding " + endpoint + " to " + cluster.HostPort() +
+			detail = "Tobiro is forwarding " + endpoint + " to " + cluster.HostPort() +
 				", but nothing answered there. " + detail
 		case network.confirmed:
 			profileID = cluster.Access.ProfileID
@@ -568,11 +568,11 @@ func (m *Manager) Connect(ctx context.Context, clusterID string) (domain.Session
 	return view, nil
 }
 
-// accessCheck is what Biebie Access could say about a cluster's customer
+// accessCheck is what Tobiro could say about a cluster's customer
 // network before the connection was attempted.
 type accessCheck struct {
 	required bool
-	// confirmed is true only when Biebie Access answered and reported the
+	// confirmed is true only when Tobiro answered and reported the
 	// customer network up.
 	confirmed bool
 	// reason explains, in the engineer's terms, why it was not confirmed.
@@ -612,16 +612,16 @@ func (a accessCheck) describe(cluster domain.Cluster) string {
 	if !a.viaTunnel {
 		return cluster.HostPort()
 	}
-	return a.forward.Local() + ", forwarded by Biebie Access to " + cluster.HostPort()
+	return a.forward.Local() + ", forwarded by Tobiro to " + cluster.HostPort()
 }
 
-// checkAccess asks Biebie Access about the customer network this cluster sits
+// checkAccess asks Tobiro about the customer network this cluster sits
 // behind. It advises; it does not decide.
 //
-// Biebie Access is one way to reach a customer network, not the only one: the
+// Tobiro is one way to reach a customer network, not the only one: the
 // engineer may already be on site, on the customer's own VPN client, or the
 // endpoint may be public despite the cluster being marked as needing access.
-// Refusing to dial because Biebie Access is absent would call those clusters
+// Refusing to dial because Tobiro is absent would call those clusters
 // unreachable without ever having looked. So an unconfirmed network is recorded
 // as untested and the connection is tried anyway — if the network does answer,
 // nothing was ever wrong, and if it does not, the caller has the reason to hand.
@@ -637,8 +637,8 @@ func (m *Manager) checkAccess(ctx context.Context, cluster domain.Cluster, probe
 
 	if m.access == nil || !m.access.Installed(ctx) {
 		return unconfirmed(
-			"Biebie Access is not running; the network is tried directly",
-			"Biebie Access is not running on this machine, so the customer network could not be checked or brought up for you.",
+			"Tobiro is not running; the network is tried directly",
+			"Tobiro is not running on this machine, so the customer network could not be checked or brought up for you.",
 		)
 	}
 
@@ -650,7 +650,7 @@ func (m *Manager) checkAccess(ctx context.Context, cluster domain.Cluster, probe
 	if !status.Connected {
 		return unconfirmed(
 			"profile "+cluster.Access.ProfileID+" is "+string(status.State),
-			strings.TrimSpace(status.Detail+" Connect this customer in Biebie Access, and Biebie Kube will retry on its own."),
+			strings.TrimSpace(status.Detail+" Connect this customer in Tobiro, and Biebie Kube will retry on its own."),
 		)
 	}
 
@@ -767,7 +767,7 @@ func (m *Manager) ClustersForAccessProfile(profileID string) []string {
 }
 
 // SuspendForAccessDown tears down a connected session that was using SSH
-// forwards from Biebie Access, and leaves the cluster waiting to retry.
+// forwards from Tobiro, and leaves the cluster waiting to retry.
 func (m *Manager) SuspendForAccessDown(clusterID string) {
 	m.mu.Lock()
 	s, ok := m.sessions[clusterID]
@@ -785,7 +785,7 @@ func (m *Manager) SuspendForAccessDown(clusterID string) {
 	delete(m.sessions, clusterID)
 	m.mu.Unlock()
 
-	detail := "The SSH tunnel Biebie Access was lending disconnected. Biebie Kube will retry when it comes back."
+	detail := "The SSH tunnel Tobiro was lending disconnected. Biebie Kube will retry when it comes back."
 	diag := &domain.Diagnosis{
 		Kind:            domain.FailureAccessDown,
 		Summary:         "Customer network access dropped.",
@@ -882,7 +882,7 @@ func (m *Manager) teardownConnectedAfterProbeFailure(clusterID string, cluster d
 }
 
 // RetryWaiting reconnects clusters that were only waiting on a customer
-// network, after Biebie Access reports that profile came up.
+// network, after Tobiro reports that profile came up.
 //
 // This is what turns "connect the VPN" into a finished flow without the
 // engineer restarting either application.

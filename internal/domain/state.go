@@ -92,7 +92,7 @@ const (
 
 // Diagnosis explains a failed connection layer by layer.
 //
-// It contains no credential material and may be shared with Biebie Access as
+// It contains no credential material and may be shared with Tobiro as
 // non-secret diagnostic context.
 type Diagnosis struct {
 	Kind    FailureKind `json:"kind"`
@@ -100,7 +100,7 @@ type Diagnosis struct {
 	Detail  string      `json:"detail,omitempty"`
 	Probes  []Probe     `json:"probes"`
 
-	// AccessProfileID is set when the fix is to connect a Biebie Access
+	// AccessProfileID is set when the fix is to connect a Tobiro
 	// profile, so the UI can offer that button directly.
 	AccessProfileID string `json:"accessProfileId,omitempty"`
 }
@@ -123,7 +123,7 @@ type Session struct {
 	Diagnosis *Diagnosis `json:"diagnosis,omitempty"`
 
 	// APIForward is set when this session reaches the API server through a
-	// local port Biebie Access is lending rather than at the cluster's own
+	// local port Tobiro is lending rather than at the cluster's own
 	// address. It is shown so a loopback endpoint never looks like a mistake.
 	APIForward *bctx.Forward `json:"apiForward,omitempty"`
 

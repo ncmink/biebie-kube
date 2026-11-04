@@ -327,17 +327,17 @@ func (r *Repository) SetArchived(id string, archived bool) (domain.Cluster, erro
 	return fromRecord(updated), nil
 }
 
-// AdoptAccessProfileID replaces one Biebie Access reference with another
+// AdoptAccessProfileID replaces one Tobiro reference with another
 // wherever it is used, and reports how many clusters changed.
 //
 // It exists because a connection may be configured by name, which is readable
-// but not stable: Biebie Access reports every state change by identifier, so a
+// but not stable: Tobiro reports every state change by identifier, so a
 // cluster still holding the name would not recognise its own customer network
 // coming up and would never retry. Recording the identifier the first time
-// Biebie Access resolves one keeps both sides talking about the same thing.
+// Tobiro resolves one keeps both sides talking about the same thing.
 //
 // This is not an edit of the cluster. It swaps one reference for another that
-// Biebie Access has just confirmed points at the same connection, so nothing
+// Tobiro has just confirmed points at the same connection, so nothing
 // about how the cluster is reached actually changes.
 func (r *Repository) AdoptAccessProfileID(from, to string) (int, error) {
 	from = strings.TrimSpace(from)

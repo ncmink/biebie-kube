@@ -68,7 +68,7 @@ func main() {
 	accessService := &AccessService{core: core}
 
 	// A deep link that arrives before the window exists is held until the
-	// frontend is listening. This happens whenever Biebie Access launches
+	// frontend is listening. This happens whenever Tobiro launches
 	// Biebie Kube rather than switching to a running copy.
 	links := newLinkQueue(func(link string) {
 		accessService.OpenDeepLink(context.Background(), link)

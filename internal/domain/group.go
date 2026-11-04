@@ -39,7 +39,7 @@ func CanHideGroup(key string) bool { return key != "" }
 // been read customer-first; a group only adds the one thing the customer itself
 // owns — whether an engineer who works for several companies has put the ones
 // they are not on today away. Hiding is presentation: no cluster is deleted, a
-// hidden cluster still connects, and a handoff from Biebie Access still finds
+// hidden cluster still connects, and a handoff from Tobiro still finds
 // it.
 type CustomerGroup struct {
 	Key   string `json:"key"`

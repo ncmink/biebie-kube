@@ -28,7 +28,7 @@ func NewFactory(version string) *Factory {
 // reached, when that is not the address its kubeconfig names.
 //
 // This is the shape of an SSH tunnel: the cluster is at 172.16.20.65:6443 and
-// always will be, but the only way to it is a local port that Biebie Access is
+// always will be, but the only way to it is a local port that Tobiro is
 // lending. The kubeconfig is never rewritten — it stays the record of what the
 // cluster is — and the substitution lives for exactly one session.
 type Endpoint struct {

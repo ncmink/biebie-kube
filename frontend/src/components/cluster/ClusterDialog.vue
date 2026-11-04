@@ -35,7 +35,7 @@ const importPath = ref('')
 const saving = ref(false)
 const error = ref('')
 
-// The connections JANUZ holds, so the profile can be picked rather than
+// The connections Tobiro holds, so the profile can be picked rather than
 // typed. An identifier typed by hand is the one field here whose mistakes are
 // invisible: the cluster looks configured and only fails later, as a Connect
 // button that never connects.
@@ -48,16 +48,20 @@ const contexts = computed(() => selected.value?.contexts ?? [])
 /**
  * Whether the profile has to be typed.
  *
- * JANUZ being closed must not stop a cluster being configured, so the
+ * Tobiro being closed must not stop a cluster being configured, so the
  * text field stays as the fallback — and it is also what keeps an identifier
  * that was already saved editable when it no longer matches anything on this
  * machine.
  */
+const pickableAccessProfiles = computed(() =>
+  accessProfiles.value.filter((profile) => profile.kind !== 'ssh'),
+)
+
 const mustTypeProfile = computed(
   () =>
-    accessProfiles.value.length === 0 ||
+    pickableAccessProfiles.value.length === 0 ||
     (accessProfileId.value !== '' &&
-      !accessProfiles.value.some((profile) => profile.id === accessProfileId.value)),
+      !pickableAccessProfiles.value.some((profile) => profile.id === accessProfileId.value)),
 )
 
 watch(
@@ -148,7 +152,7 @@ async function refresh() {
     error.value = message(err)
   }
 
-  // Separate from the kubeconfigs above, and deliberately silent: JANUZ
+  // Separate from the kubeconfigs above, and deliberately silent: Tobiro
   // being closed is the ordinary case, and it costs this form nothing. The
   // picker simply becomes a text field.
   try {
@@ -390,15 +394,16 @@ async function save() {
             <span>
               <span class="text-sm text-ink">This cluster needs a customer network</span>
               <span class="mt-0.5 block text-xs leading-relaxed text-ink-muted">
-                BiebieKube will ask JANUZ whether the profile is connected before it tries
-                Kubernetes, and will retry by itself once it comes up. Leave this off for local
-                clusters.
+                BiebieKube will ask Tobiro whether the VPN connection is up before it tries
+                Kubernetes, and will retry by itself once it comes up. Pick the customer VPN,
+                not an SSH tunnel — forwards from nested tunnels are applied automatically.
+                Leave this off for local clusters.
               </span>
             </span>
           </label>
           <template v-if="requiresAccess">
             <!--
-              Picked from what JANUZ actually holds when it is running,
+              Picked from what Tobiro actually holds when it is running,
               typed when it is not. The identifier has to match exactly, and
               nothing tells the engineer when it does not.
             -->
@@ -407,8 +412,8 @@ async function save() {
                 v-model="accessProfileId"
                 class="h-10 w-full appearance-none rounded-lg border border-line bg-surface-1 px-3 pr-10 text-sm text-ink outline-none focus:border-brand"
               >
-                <option value="">Select a connection…</option>
-                <option v-for="profile in accessProfiles" :key="profile.id" :value="profile.id">
+                <option value="">Select a VPN connection…</option>
+                <option v-for="profile in pickableAccessProfiles" :key="profile.id" :value="profile.id">
                   {{ profile.group ? `${profile.group} — ` : '' }}{{ profile.name }}
                   <template v-if="profile.provider"> ({{ profile.provider }})</template>
                 </option>
@@ -431,13 +436,13 @@ async function save() {
               <input
                 v-model="accessProfileId"
                 class="mt-3 h-10 w-full rounded-lg border border-line bg-surface-1 px-3 font-mono text-sm text-ink outline-none focus:border-brand"
-                placeholder="JANUZ connection name or id"
+                placeholder="Tobiro VPN connection name or id"
               />
               <p class="mt-2 text-xs text-ink-muted">
                 {{
                   accessProfiles.length
-                    ? 'This does not match the name or id of any connection in JANUZ. Clear it to pick from the list.'
-                    : 'JANUZ is not running, so its connections cannot be listed. Its connection name works here, and is replaced with the stable id once JANUZ confirms it.'
+                    ? 'This does not match a VPN connection in Tobiro. SSH tunnels are not listed — choose the parent VPN, or type its name or id.'
+                    : 'Tobiro is not running, so its connections cannot be listed. Use the VPN connection name; it is replaced with the stable id once Tobiro confirms it.'
                 }}
               </p>
             </template>

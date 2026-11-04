@@ -1,7 +1,7 @@
-// Package access is Biebie Kube's only relationship with Biebie Access.
+// Package access is Biebie Kube's only relationship with Tobiro.
 //
 // It asks two questions — "is this customer's network up?" and "what context
-// does this handoff carry?" — and can ask Biebie Access to open its own window
+// does this handoff carry?" — and can ask Tobiro to open its own window
 // for a profile. It contains no VPN logic of any kind: no Forcepoint, no
 // Ivanti, no FortiClient, no login, no credential. Biebie Kube must never
 // become a VPN client, and this package is where that boundary is kept.
@@ -21,13 +21,13 @@ import (
 // statusCacheTTL smooths repeated status questions.
 //
 // A cluster page asks about access on every connect and retry. Without a short
-// cache, opening several clusters at once would hammer Biebie Access with
+// cache, opening several clusters at once would hammer Tobiro with
 // identical questions.
 const statusCacheTTL = 2 * time.Second
 
-// Client talks to Biebie Access over local IPC.
+// Client talks to Tobiro over local IPC.
 //
-// Every call tolerates Biebie Access being absent: it is a sibling product,
+// Every call tolerates Tobiro being absent: it is a sibling product,
 // not a dependency, and Biebie Kube must work without it for clusters that do
 // not need customer network access.
 type Client struct {
@@ -44,7 +44,7 @@ type cachedStatus struct {
 	at     time.Time
 }
 
-// NewClient targets the Biebie Access endpoint for the current user.
+// NewClient targets the Tobiro endpoint for the current user.
 func NewClient() (*Client, error) {
 	endpoint, err := ipc.AccessEndpoint()
 	if err != nil {
@@ -63,7 +63,7 @@ func NewClientFor(endpoint ipc.Endpoint) *Client {
 	}
 }
 
-// Installed reports whether Biebie Access is running and answering.
+// Installed reports whether Tobiro is running and answering.
 func (c *Client) Installed(ctx context.Context) bool {
 	available := c.rpc.Available(ctx)
 
@@ -90,10 +90,10 @@ func (c *Client) Status(ctx context.Context, profileID string) (bctx.AccessStatu
 	var status bctx.AccessStatus
 	err := c.rpc.Call(ctx, ipc.MethodAccessStatus, map[string]string{"profileId": profileID}, &status)
 	if errors.Is(err, ipc.ErrPeerUnavailable) {
-		return bctx.Unknown(profileID, "Biebie Access is not running."), nil
+		return bctx.Unknown(profileID, "Tobiro is not running."), nil
 	}
 	if err != nil {
-		return bctx.AccessStatus{}, fmt.Errorf("ask Biebie Access about %s: %w", profileID, err)
+		return bctx.AccessStatus{}, fmt.Errorf("ask Tobiro about %s: %w", profileID, err)
 	}
 	status.ProfileID = profileID
 
@@ -104,13 +104,13 @@ func (c *Client) Status(ctx context.Context, profileID string) (bctx.AccessStatu
 	return status, nil
 }
 
-// Connect asks Biebie Access to bring a profile up.
+// Connect asks Tobiro to bring a profile up.
 //
-// Biebie Access decides what that means — it may need a password, an OTP, or a
+// Tobiro decides what that means — it may need a password, an OTP, or a
 // vendor window — and it always shows its own UI. Biebie Kube never performs
 // an unattended login on the user's behalf.
 //
-// The returned identifier is the connection Biebie Access resolved the request
+// The returned identifier is the connection Tobiro resolved the request
 // to. It differs from profileID when a cluster refers to its connection by
 // name, and it is the identifier every later notification will use.
 func (c *Client) Connect(ctx context.Context, profileID string) (string, error) {
@@ -119,11 +119,11 @@ func (c *Client) Connect(ctx context.Context, profileID string) (string, error) 
 		return "", err
 	}
 	if !result.Accepted {
-		return "", fmt.Errorf("Biebie Access did not accept the connect request")
+		return "", fmt.Errorf("Tobiro did not accept the connect request")
 	}
 	c.Forget(profileID)
 	if result.ProfileID == "" {
-		// An older Biebie Access acknowledged without naming what it resolved,
+		// An older Tobiro acknowledged without naming what it resolved,
 		// so the reference stands as the only identifier either side knows.
 		return profileID, nil
 	}
@@ -131,9 +131,9 @@ func (c *Client) Connect(ctx context.Context, profileID string) (string, error) 
 	return result.ProfileID, nil
 }
 
-// Profiles lists the connections Biebie Access holds.
+// Profiles lists the connections Tobiro holds.
 //
-// It returns an empty list, not an error, when Biebie Access is not running.
+// It returns an empty list, not an error, when Tobiro is not running.
 // The caller is populating a picker, and "no choices yet" is the honest answer
 // to show beside an offer to install or start the other application.
 func (c *Client) Profiles(ctx context.Context) ([]bctx.AccessProfile, error) {
@@ -143,14 +143,14 @@ func (c *Client) Profiles(ctx context.Context) ([]bctx.AccessProfile, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("ask Biebie Access for its connections: %w", err)
+		return nil, fmt.Errorf("ask Tobiro for its connections: %w", err)
 	}
 	return profiles, nil
 }
 
-// ConsumeHandoff redeems a handoff ticket with Biebie Access.
+// ConsumeHandoff redeems a handoff ticket with Tobiro.
 //
-// The reply is a context: identifiers and display names. If Biebie Access ever
+// The reply is a context: identifiers and display names. If Tobiro ever
 // sent credential material, the protocol's own validation would refuse it.
 func (c *Client) ConsumeHandoff(ctx context.Context, handoffID string) (*bctx.BiebieContext, error) {
 	var received bctx.BiebieContext
@@ -162,12 +162,12 @@ func (c *Client) ConsumeHandoff(ctx context.Context, handoffID string) (*bctx.Bi
 		return nil, err
 	}
 	if err := received.Validate(); err != nil {
-		return nil, fmt.Errorf("Biebie Access sent an unusable context: %w", err)
+		return nil, fmt.Errorf("Tobiro sent an unusable context: %w", err)
 	}
 	return &received, nil
 }
 
-// Forget drops a cached status, so the next question hits Biebie Access. It is
+// Forget drops a cached status, so the next question hits Tobiro. It is
 // called after anything that could have changed the answer.
 func (c *Client) Forget(profileID string) {
 	c.mu.Lock()

@@ -20,11 +20,11 @@ import type {
 const showHiddenKey = 'biebie-kube.show-hidden-groups'
 
 /**
- * How long a request to JANUZ stays highlighted with nothing heard back.
+ * How long a request to Tobiro stays highlighted with nothing heard back.
  *
  * Long enough to cover launching the other application and choosing an account;
  * short enough that an abandoned request stops pretending to be in progress.
- * JANUZ reporting "connecting" ends the wait well before this.
+ * Tobiro reporting "connecting" ends the wait well before this.
  */
 const accessAskTimeout = 45_000
 
@@ -47,10 +47,10 @@ export const useClusterStore = defineStore('clusters', () => {
   const accessStates = ref<Record<string, AccessState>>({})
 
   /**
-   * accessAsked holds the profiles this window has asked JANUZ to bring
+   * accessAsked holds the profiles this window has asked Tobiro to bring
    * up and not yet seen move.
    *
-   * It covers the gap between the click and the first real state. JANUZ
+   * It covers the gap between the click and the first real state. Tobiro
    * may have to be launched, and until it reports "connecting" the honest status
    * is still "disconnected" — which would leave the button looking like it did
    * nothing at the one moment the engineer is watching it.
@@ -282,7 +282,7 @@ export const useClusterStore = defineStore('clusters', () => {
     const state = await api.accessStatus(profileId)
     accessStates.value[profileId] = state
 
-    // Anything other than "still down" means JANUZ has taken the
+    // Anything other than "still down" means Tobiro has taken the
     // request on, so the optimistic highlight hands over to the real one.
     const observed = state.status.state
     if (
@@ -307,14 +307,14 @@ export const useClusterStore = defineStore('clusters', () => {
     try {
       inEffect = (await api.connectWithAccess(profileId, cluster.customerId)) || profileId
     } catch (err) {
-      // The ask failed outright — JANUZ is not installed, or refused
+      // The ask failed outright — Tobiro is not installed, or refused
       // the profile — so there is nothing on its way up to highlight.
       forgetAccessAsk(profileId)
       throw err
     }
 
     // A cluster configured with a connection name has just had that name
-    // rewritten to the identifier JANUZ reports under, so the highlight
+    // rewritten to the identifier Tobiro reports under, so the highlight
     // and the cluster on screen both have to move with it.
     if (inEffect !== profileId) {
       forgetAccessAsk(profileId)
@@ -322,11 +322,11 @@ export const useClusterStore = defineStore('clusters', () => {
       await load()
     }
 
-    // JANUZ may still be starting, so its answer is chased rather than
+    // Tobiro may still be starting, so its answer is chased rather than
     // waited for.
     void refreshAccess(inEffect)
 
-    // Someone who opens JANUZ and then closes it without connecting
+    // Someone who opens Tobiro and then closes it without connecting
     // leaves no state change behind, so the highlight cannot rely only on one
     // arriving. Reaching "connecting" clears this long before it fires.
     window.setTimeout(() => forgetAccessAsk(inEffect), accessAskTimeout)
@@ -334,7 +334,7 @@ export const useClusterStore = defineStore('clusters', () => {
 
   /**
    * accessOpening reports that a customer network is on its way up, whether
-   * because this window just asked or because JANUZ says so.
+   * because this window just asked or because Tobiro says so.
    */
   function accessOpening(profileId: string): boolean {
     if (!profileId) return false

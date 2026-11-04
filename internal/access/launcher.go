@@ -97,39 +97,17 @@ func runHandler(_ context.Context, cmd *exec.Cmd) error {
 	}
 }
 
-// Installed reports whether Tobiro (or a legacy access app) appears to be
-// installed, so the UI can offer installation instructions instead of a
-// button that does nothing.
+// Installed reports whether Tobiro appears to be installed, so the UI can offer
+// installation instructions instead of a button that does nothing.
 func Installed() bool {
 	switch runtime.GOOS {
 	case "darwin":
-		for _, path := range []string{
-			"/Applications/Tobiro.app",
-			"/Applications/JANUZ.app",
-			"/Applications/Biebie Access.app",
-			"/Applications/biebie-access.app",
-		} {
-			if pathExists(path) {
-				return true
-			}
-		}
-		return false
+		return pathExists("/Applications/Tobiro.app")
 	case "windows":
-		for _, path := range []string{
-			`C:\Program Files\Tobiro\Tobiro.exe`,
-			`C:\Program Files\JANUZ\JANUZ.exe`,
-			`C:\Program Files\Biebie Access\Biebie Access.exe`,
-		} {
-			if pathExists(path) {
-				return true
-			}
-		}
-		return false
+		return pathExists(`C:\Program Files\Tobiro\Tobiro.exe`)
 	default:
-		for _, name := range []string{"tobiro", "januz", "biebie-access"} {
-			if path, err := exec.LookPath(name); err == nil && strings.TrimSpace(path) != "" {
-				return true
-			}
+		if path, err := exec.LookPath("tobiro"); err == nil && strings.TrimSpace(path) != "" {
+			return true
 		}
 		return false
 	}

@@ -13,7 +13,7 @@ import (
 func TestLaunchFailureReachesTheCaller(t *testing.T) {
 	launcher := &Launcher{
 		open: func(context.Context, string) error {
-			return errors.New("No application knows how to open URL biebie-access://connect")
+			return errors.New("No application knows how to open URL tobiro://connect")
 		},
 	}
 

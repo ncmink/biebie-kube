@@ -12,8 +12,8 @@ import (
 
 // Server is Biebie Kube's own local endpoint.
 //
-// It exists for two things: Biebie Access pushing a session change so a waiting
-// cluster can retry without a restart, and Biebie Access asking this window to
+// It exists for two things: Tobiro pushing a session change so a waiting
+// cluster can retry without a restart, and Tobiro asking this window to
 // open a cluster without going through the desktop's URL handler.
 type Server struct {
 	rpc *ipc.Server
@@ -24,10 +24,10 @@ type Server struct {
 
 // ServerOptions wires the callbacks the application supplies.
 type ServerOptions struct {
-	// OnSessionChanged is called when Biebie Access reports a profile moved.
+	// OnSessionChanged is called when Tobiro reports a profile moved.
 	OnSessionChanged func(bctx.AccessSessionChanged)
 
-	// OnOpenLink is called when Biebie Access sends a deep link over IPC
+	// OnOpenLink is called when Tobiro sends a deep link over IPC
 	// instead of launching one through the desktop.
 	OnOpenLink func(link string)
 
@@ -76,7 +76,7 @@ func (s *Server) handleSessionChanged(_ context.Context, params json.RawMessage)
 	}
 	if s.onSessionChanged != nil {
 		// The notification is acknowledged immediately; retrying a cluster can
-		// take seconds and must not hold Biebie Access's call open.
+		// take seconds and must not hold Tobiro's call open.
 		go s.onSessionChanged(event)
 	}
 	return map[string]bool{"accepted": true}, nil

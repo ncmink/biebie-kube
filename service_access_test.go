@@ -16,7 +16,7 @@ import (
 	"biebie-kube/internal/access"
 )
 
-// startRefusingAccess stands in for a running Biebie Access that does not hold
+// startRefusingAccess stands in for a running Tobiro that does not hold
 // the connection being asked for, which is what a cluster carrying a profile
 // identifier from somewhere else meets.
 func startRefusingAccess(t *testing.T) ipc.Endpoint {
@@ -33,7 +33,7 @@ func startRefusingAccess(t *testing.T) ipc.Endpoint {
 	endpoint := ipc.Endpoint{Dir: dir, Address: filepath.Join(dir, "a.sock")}
 	srv := ipc.NewServer(endpoint)
 	srv.Handle(ipc.MethodAccessConnect, func(context.Context, json.RawMessage) (any, error) {
-		return nil, errors.New("no connection with id ghost exists in Biebie Access")
+		return nil, errors.New("no connection with id ghost exists in Tobiro")
 	})
 	if err := srv.Start(); err != nil {
 		t.Fatalf("start the stand-in: %v", err)
@@ -57,10 +57,10 @@ func TestARefusalFromAccessIsReportedRatherThanLaunched(t *testing.T) {
 
 	_, err := service.ConnectWithAccess(context.Background(), "ghost", "customer")
 	if err == nil {
-		t.Fatal("a refusal from a reachable Biebie Access must reach the caller")
+		t.Fatal("a refusal from a reachable Tobiro must reach the caller")
 	}
 	if !strings.Contains(err.Error(), "no connection with id ghost") {
-		t.Fatalf("error = %v, want the refusal Biebie Access gave", err)
+		t.Fatalf("error = %v, want the refusal Tobiro gave", err)
 	}
 }
 

@@ -147,7 +147,7 @@ func stateFor(kind domain.FailureKind) domain.ClusterState {
 //
 // This separates "the network cannot reach the host" from "Kubernetes said
 // no", which is the distinction that decides whether the engineer should look
-// at Biebie Access or at their kubeconfig.
+// at Tobiro or at their kubeconfig.
 func probeTCP(ctx context.Context, hostPort string) (time.Duration, error) {
 	if hostPort == "" {
 		return 0, errors.New("the cluster has no API endpoint recorded")

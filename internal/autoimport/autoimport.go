@@ -208,7 +208,7 @@ func (s *Service) markSeen(candidates []Candidate) error {
 
 // input describes the cluster this candidate would create.
 //
-// Customer is left blank and Biebie Access is left out of it: a kubeconfig says
+// Customer is left blank and Tobiro is left out of it: a kubeconfig says
 // nothing about which customer owns a cluster or which VPN reaches it, and
 // inventing either would be worse than leaving the engineer to fill it in.
 func (c Candidate) input() domain.ClusterInput {

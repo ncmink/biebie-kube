@@ -14,7 +14,7 @@ import (
 	"biebie-kube/internal/access"
 )
 
-// AccessService is the seam between Biebie Kube and Biebie Access.
+// AccessService is the seam between Biebie Kube and Tobiro.
 //
 // Everything it does is expressed in identifiers. It resolves no credential,
 // speaks no VPN protocol, and treats a missing sibling application as a state
@@ -25,14 +25,14 @@ func (s *AccessService) ServiceName() string { return "AccessService" }
 
 // AccessState is what the cluster card shows about customer connectivity.
 type AccessState struct {
-	// Installed reports whether Biebie Access answered. When false the UI
+	// Installed reports whether Tobiro answered. When false the UI
 	// offers installation guidance instead of a button that does nothing.
 	Installed bool `json:"installed"`
 
 	Status bctx.AccessStatus `json:"status"`
 }
 
-// GetAccessStatus asks Biebie Access whether a customer network is up.
+// GetAccessStatus asks Tobiro whether a customer network is up.
 func (s *AccessService) GetAccessStatus(ctx context.Context, profileID string) AccessState {
 	if profileID == "" {
 		return AccessState{Installed: access.Installed()}
@@ -48,25 +48,25 @@ func (s *AccessService) GetAccessStatus(ctx context.Context, profileID string) A
 	return AccessState{Installed: installed, Status: status}
 }
 
-// ConnectWithAccess opens Biebie Access at a customer profile.
+// ConnectWithAccess opens Tobiro at a customer profile.
 //
 // Two things are tried: a direct request over IPC, which raises the window of
-// a running Biebie Access, and failing that a deep link, which launches it.
+// a running Tobiro, and failing that a deep link, which launches it.
 // Neither carries anything but a profile identifier.
 //
 // The identifier returned is the one now in effect for the cluster. It differs
-// from profileID when Biebie Access resolved a connection name to its own
+// from profileID when Tobiro resolved a connection name to its own
 // identifier and the cluster record was rewritten to match.
 func (s *AccessService) ConnectWithAccess(ctx context.Context, profileID, customerID string) (string, error) {
 	if profileID == "" {
-		return "", fmt.Errorf("this cluster has no Biebie Access profile configured")
+		return "", fmt.Errorf("this cluster has no Tobiro profile configured")
 	}
 
 	resolved, err := s.core.access.Connect(ctx, profileID)
 	if err == nil {
 		return s.adopt(profileID, resolved), nil
 	}
-	// Biebie Access answered, and its answer was no — most often because this
+	// Tobiro answered, and its answer was no — most often because this
 	// cluster holds an identifier that no longer names one of its connections.
 	// The deep link is not a second chance at that: it would carry the same
 	// identifier to the same application, which would drop it just as flatly,
@@ -88,16 +88,16 @@ func (s *AccessService) ConnectWithAccess(ctx context.Context, profileID, custom
 	// only one with an obvious remedy, so it is named rather than left inside a
 	// message about a URL scheme the engineer never typed.
 	if !access.Installed() {
-		return "", fmt.Errorf("Biebie Access is not running, and does not appear to be installed on this machine")
+		return "", fmt.Errorf("Tobiro is not running, and does not appear to be installed on this machine")
 	}
 	return "", describe(launch)
 }
 
-// adopt records the identifier Biebie Access resolved a request to, and returns
+// adopt records the identifier Tobiro resolved a request to, and returns
 // the reference now in effect.
 //
 // A cluster configured with a connection name has to learn the identifier once,
-// because every notification Biebie Access sends afterwards names the tunnel by
+// because every notification Tobiro sends afterwards names the tunnel by
 // identifier: left as a name, the cluster would not recognise its own customer
 // network coming up and would sit waiting for a click that already happened.
 //
@@ -114,21 +114,21 @@ func (s *AccessService) adopt(configured, resolved string) string {
 	return resolved
 }
 
-// AccessInstalled reports whether Biebie Access appears to be on this machine.
+// AccessInstalled reports whether Tobiro appears to be on this machine.
 func (s *AccessService) AccessInstalled() bool { return access.Installed() }
 
-// ListAccessProfiles returns the connections Biebie Access holds, for the
+// ListAccessProfiles returns the connections Tobiro holds, for the
 // cluster dialog to offer instead of a free-text identifier.
 //
-// An empty list means Biebie Access is not running or holds no connections. The
+// An empty list means Tobiro is not running or holds no connections. The
 // dialog treats those the same way: it falls back to letting the identifier be
-// typed, so a cluster can still be configured with Biebie Access closed.
+// typed, so a cluster can still be configured with Tobiro closed.
 func (s *AccessService) ListAccessProfiles(ctx context.Context) ([]bctx.AccessProfile, error) {
 	profiles, err := s.core.access.Profiles(ctx)
 	if err != nil {
 		return nil, describe(err)
 	}
-	return profiles, nil
+	return access.VPNProfiles(profiles), nil
 }
 
 // HandoffResult is what the UI is told after a handoff is redeemed.
@@ -146,7 +146,7 @@ type HandoffResult struct {
 
 // OpenDeepLink handles biebie-kube://open?handoff=...
 //
-// This is the whole point of the protocol: Biebie Access has already chosen
+// This is the whole point of the protocol: Tobiro has already chosen
 // the customer and the cluster, so the engineer must not be asked to choose
 // them a second time.
 func (s *AccessService) OpenDeepLink(ctx context.Context, link string) {

@@ -117,7 +117,7 @@ export function stateDot(state: ClusterState | undefined): string {
 }
 
 /**
- * JANUZ connectivity, in the same dot vocabulary as everything else.
+ * Tobiro connectivity, in the same dot vocabulary as everything else.
  *
  * Disconnected is a warning rather than a neutral state because these maps are
  * only consulted for a cluster that declared it needs a customer network: the
@@ -136,10 +136,10 @@ export function accessHealth(state: AccessConnectionState | undefined): Health {
 }
 
 const accessLabels: Partial<Record<AccessConnectionState, string>> = {
-  [AccessConnectionState.AccessConnected]: 'Connected via JANUZ',
-  [AccessConnectionState.AccessConnecting]: 'JANUZ is connecting…',
+  [AccessConnectionState.AccessConnected]: 'Connected via Tobiro',
+  [AccessConnectionState.AccessConnecting]: 'Tobiro is connecting…',
   [AccessConnectionState.AccessDisconnected]: 'Customer network required',
-  [AccessConnectionState.AccessFailed]: 'JANUZ could not connect',
+  [AccessConnectionState.AccessFailed]: 'Tobiro could not connect',
   [AccessConnectionState.AccessUnknown]: 'Customer network required',
 }
 

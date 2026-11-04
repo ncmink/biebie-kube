@@ -14,7 +14,7 @@ import (
 	"github.com/ncmink/biebie-protocol/ipc"
 )
 
-// fakeAccess is a stand-in for Biebie Access speaking the real protocol on a
+// fakeAccess is a stand-in for Tobiro speaking the real protocol on a
 // throwaway endpoint.
 type fakeAccess struct {
 	endpoint ipc.Endpoint
@@ -57,7 +57,7 @@ func startFakeAccess(t *testing.T, connected bool) *fakeAccess {
 	})
 
 	if err := srv.Start(); err != nil {
-		t.Fatalf("start fake Biebie Access: %v", err)
+		t.Fatalf("start fake Tobiro: %v", err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 

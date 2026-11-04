@@ -68,7 +68,7 @@ const menuItems = computed<ContextMenuItem[]>(() => {
     items.push({ id: 'disconnect', label: 'Disconnect' })
   }
   if (cluster.access.required) {
-    items.push({ id: 'access', label: 'Connect with JANUZ' })
+    items.push({ id: 'access', label: 'Connect with Tobiro' })
   }
 
   items.push({ id: 'edit', label: 'Edit cluster…', divider: true })
@@ -144,7 +144,7 @@ async function setArchived(cluster: Cluster, archived: boolean) {
 async function connectAccess(cluster: Cluster) {
   try {
     await clusters.connectWithAccess(cluster)
-    ui.say('Asked JANUZ to connect this customer. BiebieKube will retry on its own.')
+    ui.say('Asked Tobiro to connect this customer. BiebieKube will retry on its own.')
   } catch (err) {
     ui.say(message(err), 'bad')
   }
@@ -170,7 +170,7 @@ async function remove() {
         <div>
           <h1 class="text-xl font-semibold tracking-tight">Clusters</h1>
           <p class="mt-1 text-sm text-ink-muted">
-            Grouped by customer. JANUZ provides the network; this application provides
+            Grouped by customer. Tobiro provides the network; this application provides
             Kubernetes.
           </p>
         </div>

@@ -67,7 +67,7 @@ func TestTheProbeSaysWhoseLoopbackPortThatIs(t *testing.T) {
 		required: true, confirmed: true, viaTunnel: true, forward: apiForward(),
 	}.describe(cluster)
 
-	for _, want := range []string{"127.0.0.1:16443", "Biebie Access", "172.16.20.65:6443"} {
+	for _, want := range []string{"127.0.0.1:16443", "Tobiro", "172.16.20.65:6443"} {
 		if !strings.Contains(described, want) {
 			t.Errorf("description %q does not mention %q", described, want)
 		}
@@ -93,7 +93,7 @@ func TestOtherForwardsExcludesTheAPIServer(t *testing.T) {
 	}
 }
 
-// lender is a Biebie Access that is up and lending ports.
+// lender is a Tobiro that is up and lending ports.
 type lender struct{ status bctx.AccessStatus }
 
 func (l lender) Installed(context.Context) bool { return true }

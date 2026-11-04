@@ -1,4 +1,4 @@
-// Command mock-access stands in for Biebie Access during development.
+// Command mock-access stands in for Tobiro during development.
 //
 // The two applications ship separately, so Biebie Kube needs a way to exercise
 // the whole handoff path — status, ticket, deep link, retry — without a VPN
@@ -61,7 +61,7 @@ func main() {
 		_ = json.Unmarshal(params, &req)
 
 		state := bctx.AccessDisconnected
-		detail := "This customer is not connected in Biebie Access."
+		detail := "This customer is not connected in Tobiro."
 		ip := ""
 		var since *time.Time
 		if *connected {
@@ -87,7 +87,7 @@ func main() {
 			ProfileID string `json:"profileId"`
 		}
 		_ = json.Unmarshal(params, &req)
-		log.Printf("connect requested for %s (a real Biebie Access would raise its window here)", req.ProfileID)
+		log.Printf("connect requested for %s (a real Tobiro would raise its window here)", req.ProfileID)
 		return map[string]bool{"accepted": true}, nil
 	})
 
@@ -113,7 +113,7 @@ func main() {
 	}
 	defer func() { _ = srv.Close() }()
 
-	log.Printf("mock Biebie Access listening on %s", endpoint.Address)
+	log.Printf("mock Tobiro listening on %s", endpoint.Address)
 	log.Printf("profile %s reported as connected=%v", *profileID, *connected)
 
 	if *openKube {

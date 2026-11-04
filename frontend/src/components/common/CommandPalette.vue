@@ -86,7 +86,7 @@ const commands = computed<Command[]>(() => {
   if (cluster?.access.required) {
     list.push({
       id: 'access',
-      title: 'Connect with JANUZ',
+      title: 'Connect with Tobiro',
       hint: 'Access',
       run: () => clusters.connectWithAccess(cluster),
     })

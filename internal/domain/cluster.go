@@ -1,7 +1,7 @@
 // Package domain holds the vocabulary of Biebie Kube: clusters, their
 // connection lifecycle, and the customer context they belong to.
 //
-// Nothing here talks to Kubernetes, to disk, or to Biebie Access. Keeping the
+// Nothing here talks to Kubernetes, to disk, or to Tobiro. Keeping the
 // vocabulary free of infrastructure is what lets the services above it be
 // tested without a cluster.
 package domain
@@ -213,7 +213,7 @@ func (in ClusterInput) Validate() error {
 		return errors.New("a kubeconfig context must be selected")
 	}
 	if in.RequiresAccess && strings.TrimSpace(in.AccessProfileID) == "" {
-		return errors.New("a Biebie Access profile is required when this cluster needs customer network access")
+		return errors.New("a Tobiro profile is required when this cluster needs customer network access")
 	}
 	switch in.EnvironmentKind {
 	case bctx.EnvironmentUnknown, bctx.EnvironmentDevelopment,

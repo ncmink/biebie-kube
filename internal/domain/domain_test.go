@@ -51,7 +51,7 @@ func TestClusterInputRequiresProfileWhenAccessIsRequired(t *testing.T) {
 func TestClusterInputAllowsLocalClusterWithoutAccess(t *testing.T) {
 	in := ClusterInput{Name: "docker-desktop", KubeconfigRef: "kubeconfig_1", ContextName: "docker-desktop"}
 	if err := in.Validate(); err != nil {
-		t.Fatalf("a local cluster must not require Biebie Access: %v", err)
+		t.Fatalf("a local cluster must not require Tobiro: %v", err)
 	}
 }
 

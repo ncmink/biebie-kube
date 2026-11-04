@@ -202,7 +202,7 @@ func NewCore() (*Core, error) {
 
 // Start brings up the parts that need a running application.
 //
-// Biebie Kube listens so Biebie Access can report a profile coming up, and so
+// Biebie Kube listens so Tobiro can report a profile coming up, and so
 // a second launch can hand over its deep link instead of opening a duplicate
 // window. Failing to bind is not fatal — the application simply loses those
 // two conveniences.
@@ -247,7 +247,7 @@ func (c *Core) Stop() {
 	}
 }
 
-// onAccessSessionChanged reacts to Biebie Access reporting a profile moved.
+// onAccessSessionChanged reacts to Tobiro reporting a profile moved.
 //
 // This is what completes the second scenario: a cluster left waiting for a
 // customer network retries by itself when that network comes up, with no

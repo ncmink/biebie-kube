@@ -19,7 +19,7 @@ const loading = ref(true)
 const error = ref('')
 
 /**
- * The API server's stand-in address, when JANUZ is lending one.
+ * The API server's stand-in address, when Tobiro is lending one.
  *
  * A loopback address on a cluster page reads as a mistake unless it says why it
  * is there, and the engineer needs to know which endpoint their own kubectl
@@ -201,7 +201,7 @@ watch(() => props.clusterId, load)
         class="mt-3 rounded-xl border border-line bg-surface-2 p-4"
       >
         <p class="text-xs text-ink-faint">
-          Reached through JANUZ<span v-if="gateway"> on {{ gateway }}</span>
+          Reached through Tobiro<span v-if="gateway"> on {{ gateway }}</span>
         </p>
 
         <div v-if="apiForward" class="mt-2 grid gap-2 sm:grid-cols-2">

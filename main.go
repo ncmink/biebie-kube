@@ -90,6 +90,7 @@ func main() {
 			application.NewService(&GitOpsService{core: core}),
 			application.NewService(&AuthoringService{core: core}),
 			application.NewService(&AIService{core: core}),
+			application.NewService(&McpService{core: core}),
 			application.NewService(accessService),
 		},
 		Assets: application.AssetOptions{

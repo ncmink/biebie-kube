@@ -56,6 +56,9 @@ type Data struct {
 	// AI holds Ask AI CLI preferences and per-CLI acknowledgements.
 	AI AISettingsRecord `json:"ai,omitempty"`
 
+	// McpEnabled lets the user turn MCP grant creation on without removing the bridge.
+	McpEnabled bool `json:"mcpEnabled,omitempty"`
+
 	// CertHealth holds per-cluster certificate health choices: a provider
 	// override and an optional Prometheus service reference.
 	CertHealth []CertHealthRecord `json:"certHealth,omitempty"`

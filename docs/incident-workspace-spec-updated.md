@@ -2,7 +2,7 @@
 
 สถานะ: Proposed · วันที่: 2026-09-09 · Baseline source: `e643c03`
 
-Implementation plan: [incident-workspace-plan.md](incident-workspace-plan.md)
+Implementation plan: [incident-workspace-plan-updated.md](incident-workspace-plan-updated.md)
 
 คำว่า MUST/ต้อง คือ acceptance requirement ของ increment ที่ระบุ
 ชื่อ DTO, method และ new file ในเอกสารเป็น proposed contracts ไม่ใช่ API ที่มีแล้ว
@@ -30,6 +30,8 @@ Implementation plan: [incident-workspace-plan.md](incident-workspace-plan.md)
 - Remote AI, auto-remediation, cluster-wide persistent audit log หรือ historical monitoring
 - รับประกันว่า read-only ของแอปจำกัดการใช้ kubectl/แอปอื่นหรือแทน Kubernetes RBAC ได้
 - Helm mutations, Flux controls, generic bulk และ plugin framework ใน Release A/B
+
+**Exception, MCP safe projection:** when the user has created an explicit, time-limited MCP grant for a named cluster and namespace allowlist, Biebie Kube may return typed safe projections (rule IDs, severity, confidence class, coverage, enumerated reasons, typed facts and in-scope resource references) to the local MCP client the user configured. Raw incident reports, evidence excerpts, logs, manifests, Secret and ConfigMap contents, kubeconfig and credentials are never exported through MCP. No export happens without an active grant. Ask AI remains a separate, user-initiated path that sends the exact context shown in its preview after per-CLI acknowledgement; it is the only other path by which Explain Why output leaves the desktop.
 
 ## 2. Architecture และหลักการร่วม
 

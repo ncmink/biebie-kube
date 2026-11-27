@@ -394,6 +394,7 @@ git diff --check
 - deterministic findings ต้องแยก `confirmed`, `supported` และ `unknown` ชัดเจน
 - Explain Why ต้องทำงานแบบ read-only และไม่สร้าง side effect ต่อ customer cluster
 - ไม่มี logs, Secrets, kubeconfig หรือ raw incident evidence ถูกส่งไป external AI/service
+- Exception, MCP safe projection: when the user has created an explicit, time-limited MCP grant for a named cluster and namespace allowlist, Biebie Kube may return typed safe projections (rule IDs, severity, confidence class, coverage, enumerated reasons, typed facts and in-scope resource references) to the local MCP client the user configured. Raw incident reports, evidence excerpts, logs, manifests, Secret and ConfigMap contents, kubeconfig and credentials are never exported through MCP. No export happens without an active grant. Ask AI remains a separate, user-initiated path that sends the exact context shown in its preview after per-CLI acknowledgement; it is the only other path by which Explain Why output leaves the desktop.
 - README และ spec อัปเดตเป็นพฤติกรรมที่ส่งมอบจริง พร้อม validation notes
 - ไม่มี changes นอก `biebie-kube` ที่ไม่ได้อยู่ใน scope
 

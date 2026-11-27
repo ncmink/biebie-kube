@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { message } from '@/api'
+import SettingsAgentAccess from '@/components/settings/SettingsAgentAccess.vue'
 import { useAIStore } from '@/stores/ai'
 import { useUIStore } from '@/stores/ui'
 import type { AICliInfo, AICustomCommand } from '@/types'
@@ -312,5 +313,7 @@ async function recheck() {
         </li>
       </ul>
     </div>
+
+    <SettingsAgentAccess class="mt-8 border-t border-line pt-6" />
   </div>
 </template>

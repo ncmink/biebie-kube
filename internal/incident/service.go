@@ -28,6 +28,15 @@ func NewService(clusters *cluster.Manager, resources *resources.Service, certs *
 
 // Explain collects evidence and runs deterministic rules for one resource.
 func (s *Service) Explain(ctx context.Context, clusterID string, ref domain.ResourceRef) (domain.IncidentReport, error) {
+	return s.explain(ctx, clusterID, ref, Scope{})
+}
+
+// ExplainScoped is Explain with export scope limits.
+func (s *Service) ExplainScoped(ctx context.Context, clusterID string, ref domain.ResourceRef, scope Scope) (domain.IncidentReport, error) {
+	return s.explain(ctx, clusterID, ref, scope)
+}
+
+func (s *Service) explain(ctx context.Context, clusterID string, ref domain.ResourceRef, scope Scope) (domain.IncidentReport, error) {
 	obj, err := s.resources.Get(ctx, clusterID, ref)
 	if err != nil {
 		return domain.IncidentReport{}, err
@@ -40,7 +49,7 @@ func (s *Service) Explain(ctx context.Context, clusterID string, ref domain.Reso
 
 	switch ref.Kind {
 	case domain.KindPod:
-		s.collectPod(ctx, clusterID, ref, &bundle)
+		s.collectPod(ctx, clusterID, ref, scope, &bundle)
 	case domain.KindNode:
 		s.collectNode(ctx, clusterID, ref, &bundle)
 	default:
@@ -76,7 +85,7 @@ func (s *Service) Explain(ctx context.Context, clusterID string, ref domain.Reso
 	}, nil
 }
 
-func (s *Service) collectPod(ctx context.Context, clusterID string, ref domain.ResourceRef, bundle *EvidenceBundle) {
+func (s *Service) collectPod(ctx context.Context, clusterID string, ref domain.ResourceRef, scope Scope, bundle *EvidenceBundle) {
 	detail, err := s.resources.PodDetail(ctx, clusterID, ref.Namespace, ref.Name)
 	if err != nil {
 		bundle.noteMissing("Pod state")
@@ -89,11 +98,13 @@ func (s *Service) collectPod(ctx context.Context, clusterID string, ref domain.R
 	bundle.noteScope("Pod state")
 	bundle.noteScope("Container state")
 	recordContainerEvidence(ref, bundle.RootUID, detail, bundle)
-	if detail.Status == "Pending" {
+	if detail.Status == "Pending" && !scope.NamespaceScoped {
 		if overview, err := s.resources.Overview(ctx, clusterID); err == nil && len(overview.NodeCapacity) > 0 {
 			bundle.NodeCapacity = overview.NodeCapacity
 			bundle.noteScope("Node capacity")
 		}
+	} else if detail.Status == "Pending" && scope.NamespaceScoped {
+		bundle.noteMissing("Node capacity")
 	}
 }
 

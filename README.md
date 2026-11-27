@@ -1111,8 +1111,8 @@ listed but never decoded without a deliberate action.
 ## Development
 
 Planned incident-workspace improvements are documented in the
-[implementation plan](docs/incident-workspace-plan.md),
-[product and technical specification](docs/incident-workspace-spec.md) and
+[implementation plan](docs/incident-workspace-plan-updated.md),
+[product and technical specification](docs/incident-workspace-spec-updated.md) and
 [progress log](docs/incident-workspace-progress.md).
 
 Release **0.2.11** adds CRD discovery fallback: API discovery drives navigation

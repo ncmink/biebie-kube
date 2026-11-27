@@ -20,6 +20,7 @@ import {
   PortForwardService,
   ResourceService,
   CertHealthService,
+  McpService,
   TerminalService,
 } from '@bindings/biebie-kube'
 import type { ArgoAppRef } from '@bindings/biebie-kube/internal/domain/models'
@@ -120,6 +121,17 @@ export const api = {
   askAI: AIService.AskAI,
   previewAskAI: AIService.PreviewAskAI,
   cancelAskAI: AIService.CancelAskAI,
+
+  mcpEnabled: McpService.McpEnabled,
+  setMcpEnabled: McpService.SetMcpEnabled,
+  listMcpGrants: list(McpService.ListMcpGrants),
+  createMcpGrant: McpService.CreateMcpGrant,
+  revokeMcpGrant: McpService.RevokeMcpGrant,
+  mcpOverview: McpService.McpOverview,
+  mcpPermissionCatalog: McpService.McpPermissionCatalog,
+  listMcpActivity: McpService.ListMcpActivity,
+  revokeAllMcpGrants: McpService.RevokeAllMcpGrants,
+  mcpClientConfig: McpService.McpClientConfig,
 
   // Resource authoring. Every entry is a domain operation: there is
   // deliberately nothing here that takes an executable and arguments.

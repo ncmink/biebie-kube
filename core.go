@@ -33,6 +33,9 @@ import (
 	"biebie-kube/internal/kubeconfig"
 	"biebie-kube/internal/logs"
 	"biebie-kube/internal/manifest"
+	"biebie-kube/internal/mcp"
+	"biebie-kube/internal/mcp/bridge"
+	"biebie-kube/internal/mcp/grant"
 	"biebie-kube/internal/policy"
 	"biebie-kube/internal/portforward"
 	"biebie-kube/internal/resources"
@@ -94,6 +97,9 @@ type Core struct {
 	ai        *ai.Service
 	views     *views.Repository
 
+	mcp       *mcp.Service
+	mcpBridge *bridge.Server
+
 	// reveal shows a file in the platform's file manager. It is here rather
 	// than inside a service because diagnosing a repository ends at a file in
 	// ~/.ssh that this application will show and will not edit.
@@ -151,6 +157,9 @@ func NewCore() (*Core, error) {
 		core.forwards.StopCluster(clusterID)
 		core.terminals.CloseCluster(clusterID)
 		core.resources.Forget(clusterID)
+		if core.mcp != nil && core.mcp.Grants() != nil {
+			core.mcp.Grants().RevokeCluster(clusterID, "")
+		}
 	})
 
 	core.policy = policy.NewService(
@@ -197,6 +206,15 @@ func NewCore() (*Core, error) {
 			filepath.Join(root, "biebie-kube", "authoring"))
 	}
 
+	if mcpDir, err := store.McpDataDir(); err == nil {
+		if grantStore, err := grant.NewStore(mcpDir); err == nil {
+			core.mcp = mcp.NewService(core.clusters, clusters, core.resources, core.incident, grantStore)
+			if srv, err := bridge.NewServer(core.mcp); err == nil {
+				core.mcpBridge = srv
+			}
+		}
+	}
+
 	return core, nil
 }
 
@@ -230,11 +248,24 @@ func (c *Core) Start(onLink func(string)) {
 	// last time is exactly the case worth catching — and it only ever considers
 	// a context once, so nothing deleted comes back.
 	c.imports.Sync()
+
+	if c.mcpBridge != nil {
+		_ = c.mcpBridge.Start()
+	}
+	if c.mcp != nil {
+		c.mcp.SetEnabled(c.store.Read().McpEnabled)
+	}
 }
 
 // Stop releases every session before the process exits, so no port forward or
 // exec stream is left holding a socket.
 func (c *Core) Stop() {
+	if c.mcp != nil && c.mcp.Grants() != nil {
+		c.mcp.Grants().Close()
+	}
+	if c.mcpBridge != nil {
+		_ = c.mcpBridge.Close()
+	}
 	if c.ai != nil {
 		c.ai.CloseAll()
 	}

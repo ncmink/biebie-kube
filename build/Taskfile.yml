@@ -335,8 +335,24 @@ tasks:
 
   build:mcp-helper:
     summary: Builds the biebie-kube-mcp stdio helper
+    desc: |
+      The helper must carry the same `production` tag as the desktop it pairs
+      with: the tag selects the data directory, and a mismatched helper looks
+      for grants where the desktop never writes them.
+        DEV=true            pairs with `wails3 dev` (biebie-kube-dev)
+        HELPER_GOOS/ARCH    cross-compile target (defaults to the host)
+        HELPER_OUTPUT       output path (per-arch builds that run concurrently)
     cmds:
-      - go build -trimpath -ldflags="-w -s" -o "{{.BIN_DIR}}/biebie-kube-mcp{{exeExt}}" ./cmd/biebie-kube-mcp
+      - go build {{if ne .DEV "true"}}-tags production {{end}}-trimpath -buildvcs=false -ldflags="-w -s" -o "{{.HELPER_OUTPUT}}" ./cmd/biebie-kube-mcp
+    vars:
+      HELPER_GOOS: '{{.HELPER_GOOS | default OS}}'
+      HELPER_GOARCH: '{{.HELPER_GOARCH | default ARCH}}'
+      HELPER_EXT: '{{if eq .HELPER_GOOS "windows"}}.exe{{end}}'
+      HELPER_OUTPUT: '{{.HELPER_OUTPUT | default (printf "%s/biebie-kube-mcp%s" .BIN_DIR .HELPER_EXT)}}'
+    env:
+      GOOS: '{{.HELPER_GOOS}}'
+      GOARCH: '{{.HELPER_GOARCH}}'
+      CGO_ENABLED: 0
 
   build:server:
     summary: Builds the application in server mode (no GUI, HTTP server only)

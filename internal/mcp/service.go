@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
+	"sync"
 
 	"biebie-kube/internal/cluster"
 	"biebie-kube/internal/domain"
@@ -13,6 +13,8 @@ import (
 	"biebie-kube/internal/mcp/contract"
 	"biebie-kube/internal/mcp/export"
 	"biebie-kube/internal/mcp/grant"
+	"biebie-kube/internal/mcp/httptransport"
+	"biebie-kube/internal/mcp/remote"
 	"biebie-kube/internal/resources"
 
 	bctx "github.com/ncmink/biebie-protocol/context"
@@ -20,14 +22,18 @@ import (
 
 // Service dispatches MCP tool calls inside the desktop process.
 type Service struct {
-	enabled   bool
-	grants    *grant.Store
-	limits    *grant.Limits
-	audit     *grant.Audit
-	clusters  *cluster.Manager
-	repo      *cluster.Repository
-	resources *resources.Service
-	incident  *incident.Service
+	enabled        bool
+	grants         *grant.Store
+	remote         *remote.Store
+	remoteSettings domain.McpRemoteSettings
+	httpSrv        *httptransport.Server
+	remoteMu       sync.Mutex
+	limits         *grant.Limits
+	audit          *grant.Audit
+	clusters       *cluster.Manager
+	repo           *cluster.Repository
+	resources      *resources.Service
+	incident       *incident.Service
 }
 
 // NewService wires MCP dispatch. Grants may be nil until Enable.
@@ -37,6 +43,7 @@ func NewService(
 	resources *resources.Service,
 	incident *incident.Service,
 	grants *grant.Store,
+	remotePub *remote.Store,
 ) *Service {
 	return &Service{
 		clusters:  clusters,
@@ -44,6 +51,7 @@ func NewService(
 		resources: resources,
 		incident:  incident,
 		grants:    grants,
+		remote:    remotePub,
 		limits:    grant.NewLimits(),
 		audit:     grant.NewAudit(),
 	}
@@ -103,7 +111,11 @@ func (s *Service) RevokeGrant(id string) bool {
 	if s.grants == nil {
 		return false
 	}
-	return s.grants.Revoke(id)
+	ok := s.grants.Revoke(id)
+	if ok && s.remote != nil {
+		s.remote.RevokeForGrant(id)
+	}
+	return ok
 }
 
 // RevokeAll grants.
@@ -111,7 +123,11 @@ func (s *Service) RevokeAll() int {
 	if s.grants == nil {
 		return 0
 	}
-	return s.grants.RevokeAll()
+	n := s.grants.RevokeAll()
+	if s.remote != nil {
+		s.remote.RevokeAll()
+	}
+	return n
 }
 
 // Activity returns recent MCP audit metadata.
@@ -123,16 +139,18 @@ func (s *Service) Activity() []domain.McpActivityEntry {
 	out := make([]domain.McpActivityEntry, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, domain.McpActivityEntry{
-			At:           r.At,
-			GrantID:      r.GrantID,
-			ClientLabel:  r.ClientLabel,
-			Tool:         r.Tool,
-			ClusterID:    r.ClusterID,
-			Namespace:    r.Namespace,
-			Kind:         r.Kind,
-			Outcome:      r.Outcome,
-			DurationMs:   r.DurationMs,
-			DenialReason: r.DenialReason,
+			At:            r.At,
+			GrantID:       r.GrantID,
+			PublicationID: r.PublicationID,
+			Transport:     r.Transport,
+			ClientLabel:   r.ClientLabel,
+			Tool:          r.Tool,
+			ClusterID:     r.ClusterID,
+			Namespace:     r.Namespace,
+			Kind:          r.Kind,
+			Outcome:       r.Outcome,
+			DurationMs:    r.DurationMs,
+			DenialReason:  r.DenialReason,
 		})
 	}
 	return out
@@ -146,16 +164,18 @@ type Request struct {
 }
 
 // Response is the IPC reply.
-type Response struct {
-	OK    bool            `json:"ok"`
-	Error string          `json:"error,omitempty"`
-	Code  string          `json:"code,omitempty"`
-	Data  json.RawMessage `json:"data,omitempty"`
+type Response = contract.Response
+
+// Serve adapts Handle to the bridge's handler interface.
+func (s *Service) Serve(ctx context.Context, token []byte, tool domain.McpTool, params json.RawMessage) Response {
+	if s.remote != nil && s.remote.MatchesBearer(token) {
+		return fail(contract.ErrUnauthorized, "credential not valid for local transport")
+	}
+	return s.Handle(ctx, token, Request{Tool: tool, Params: params})
 }
 
 // Handle serves one authenticated tool call.
 func (s *Service) Handle(ctx context.Context, token []byte, req Request) Response {
-	started := time.Now()
 	if s.grants == nil {
 		return fail(contract.ErrDesktopUnavailable, "desktop is not ready")
 	}
@@ -163,71 +183,7 @@ func (s *Service) Handle(ctx context.Context, token []byte, req Request) Respons
 	if err != nil {
 		return fail(contract.ErrGrantNotFound, "grant is missing or expired")
 	}
-	var resp Response
-	var auditNS, auditKind string
-	defer func() {
-		if s.audit == nil || rec == nil {
-			return
-		}
-		outcome := "ok"
-		denial := ""
-		if !resp.OK {
-			if resp.Code != "" {
-				outcome = resp.Code
-			} else {
-				outcome = "error"
-			}
-			denial = resp.Error
-		}
-		s.audit.RecordEvent(grant.AuditEntry{
-			At:           time.Now().UTC(),
-			GrantID:      rec.ID,
-			ClientLabel:  rec.ClientLabel,
-			Tool:         req.Tool,
-			ClusterID:    rec.ClusterID,
-			Namespace:    auditNS,
-			Kind:         auditKind,
-			Outcome:      outcome,
-			DurationMs:   time.Since(started).Milliseconds(),
-			DenialReason: denial,
-		})
-	}()
-	if s.clusters.SessionEpoch(rec.ClusterID) != rec.SessionEpoch {
-		s.grants.Revoke(rec.ID)
-		resp = fail(contract.ErrStaleEpoch, "cluster session changed")
-		return resp
-	}
-	if !rec.AllowsTool(req.Tool) {
-		resp = fail(contract.ErrForbiddenScope, "tool not granted")
-		return resp
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	if !s.limits.Acquire(rec.ID, deadline) {
-		resp = fail(contract.ErrBusy, "too many concurrent MCP requests")
-		return resp
-	}
-	defer s.limits.Release(rec.ID)
-
-	switch req.Tool {
-	case domain.McpToolListSharedClusters:
-		resp = s.listSharedClusters(rec)
-	case domain.McpToolListResources:
-		auditNS, auditKind = auditFieldsFromList(req.Params)
-		resp = s.listResources(ctx, rec, req.Params)
-	case domain.McpToolGetResourceSummary:
-		auditNS, auditKind = auditFieldsFromRef(req.Params)
-		resp = s.getSummary(ctx, rec, req.Params)
-	case domain.McpToolExplainResource:
-		auditNS, auditKind = auditFieldsFromRef(req.Params)
-		resp = s.explain(ctx, rec, req.Params)
-	default:
-		resp = fail(contract.ErrUnknownTool, "unknown tool")
-	}
-	if resp.OK && s.clusters.SessionEpoch(rec.ClusterID) != rec.SessionEpoch {
-		s.grants.Revoke(rec.ID)
-		resp = fail(contract.ErrStaleEpoch, "cluster session changed")
-	}
-	return resp
+	return s.dispatch(ctx, rec, req, "bridge", "")
 }
 
 func fail(code, msg string) Response {

@@ -43,17 +43,24 @@ func Catalog() []domain.McpPermissionGroup {
 		planned("storage.storageclasses", "StorageClasses", "storage.k8s.io", "storageclasses", "storage", "Storage", true, string(domain.McpCapClusterScopedInventory)),
 	}
 	nodes := []domain.McpPermissionDefinition{
-		impl(domain.PermNodes, "Nodes", "", "nodes", "nodes", "Nodes and capacity", true, string(domain.McpCapClusterScopedInventory)),
-		planned("nodes.capacity", "Node capacity summaries", "", "nodes", "nodes", "Nodes and capacity", true, string(domain.McpCapClusterScopedInventory)),
+		impl(domain.PermNodes, "Nodes", "", "nodes", "nodes", "Cluster infrastructure", true, string(domain.McpCapClusterScopedInventory)),
+		planned("nodes.capacity", "Node capacity summaries", "", "nodes", "nodes", "Cluster infrastructure", true, string(domain.McpCapClusterScopedInventory)),
 	}
-	other := []domain.McpPermissionDefinition{
-		planned("events.warnings", "Warning events", "", "events", "events", "Events and metrics", false, ""),
-		planned("metrics.pods", "Pod metrics", "metrics.k8s.io", "pods", "events", "Events and metrics", false, ""),
+	observability := []domain.McpPermissionDefinition{
+		planned("events.warnings", "Warning events", "", "events", "observability", "Observability", false, ""),
+		planned("metrics.pods", "Pod metrics", "metrics.k8s.io", "pods", "observability", "Observability", false, ""),
+	}
+	gitops := []domain.McpPermissionDefinition{
 		planned("gitops.argocd", "Argo CD Applications", "argoproj.io", "applications", "gitops", "GitOps", false, ""),
-		planned("delivery.rollouts", "Rollouts", "argoproj.io", "rollouts", "delivery", "Progressive delivery", false, ""),
-		planned("gpu.devices", "DeviceClasses", "resource.k8s.io", "deviceclasses", "gpu", "GPU and devices", true, string(domain.McpCapClusterScopedInventory)),
-		planned("cert.health", "Certificate health", "", "certificates", "cert", "Certificate health", false, ""),
-		planned("helm.releases", "Helm releases", "", "secrets", "helm", "Helm", false, ""),
+	}
+	delivery := []domain.McpPermissionDefinition{
+		planned("delivery.rollouts", "Rollouts", "argoproj.io", "rollouts", "delivery", "Progressive Delivery", false, ""),
+	}
+	devices := []domain.McpPermissionDefinition{
+		planned("gpu.devices", "DeviceClasses", "resource.k8s.io", "deviceclasses", "gpu", "Device Intelligence", true, string(domain.McpCapClusterScopedInventory)),
+	}
+	cert := []domain.McpPermissionDefinition{
+		planned("cert.health", "Certificate health", "", "certificates", "cert", "Certificate Health", false, ""),
 	}
 
 	return []domain.McpPermissionGroup{
@@ -61,9 +68,33 @@ func Catalog() []domain.McpPermissionGroup {
 		{Key: "networking", Title: "Networking", Permissions: networking},
 		{Key: "configuration", Title: "Configuration", Permissions: config},
 		{Key: "storage", Title: "Storage", Permissions: storage},
-		{Key: "nodes", Title: "Nodes and capacity", Permissions: nodes},
-		{Key: "other", Title: "Events, GitOps, GPU, certificates, Helm", Permissions: other},
+		{Key: "nodes", Title: "Cluster infrastructure", Permissions: nodes},
+		{Key: "observability", Title: "Observability", Permissions: observability},
+		{Key: "gitops", Title: "GitOps", Permissions: gitops},
+		{Key: "delivery", Title: "Progressive Delivery", Permissions: delivery},
+		{Key: "gpu", Title: "Device Intelligence", Permissions: devices},
+		{Key: "cert", Title: "Certificate Health", Permissions: cert},
 	}
+}
+
+// GrantableCatalog returns permission groups for the new-grant UI (implemented only).
+func GrantableCatalog() []domain.McpPermissionGroup {
+	out := make([]domain.McpPermissionGroup, 0, len(Catalog()))
+	for _, g := range Catalog() {
+		perms := make([]domain.McpPermissionDefinition, 0, len(g.Permissions))
+		for _, p := range g.Permissions {
+			if p.Implemented {
+				perms = append(perms, p)
+			}
+		}
+		if len(perms) == 0 {
+			continue
+		}
+		out = append(out, domain.McpPermissionGroup{
+			Key: g.Key, Title: g.Title, Permissions: perms,
+		})
+	}
+	return out
 }
 
 // ImplementedSet validates permission IDs at grant creation.

@@ -20,6 +20,7 @@ export type SettingsTab =
   | 'locations'
   | 'authoring'
   | 'ai'
+  | 'agent'
   | 'keymap'
 
 export type FontsSurface = 'editor' | 'table' | 'application'

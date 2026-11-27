@@ -97,6 +97,7 @@ Section
     SetOutPath $INSTDIR
     
     !insertmacro wails.files
+    File "/oname=biebie-kube-mcp.exe" "..\..\..\bin\biebie-kube-mcp.exe"
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"

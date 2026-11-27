@@ -6,23 +6,24 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
 
 	"biebie-kube/internal/domain"
-	"biebie-kube/internal/mcp"
+	"biebie-kube/internal/mcp/contract"
 )
 
 // Call issues one tool request to the desktop bridge.
-func Call(ctx context.Context, token []byte, tool domain.McpTool, params any) (mcp.Response, error) {
+func Call(ctx context.Context, token []byte, tool domain.McpTool, params any) (contract.Response, error) {
 	address, err := readAddress()
 	if err != nil {
-		return mcp.Response{}, err
+		return contract.Response{}, err
 	}
 	conn, err := platformDial(ctx, strings.TrimSpace(address), 2*time.Second)
 	if err != nil {
-		return mcp.Response{}, fmt.Errorf("desktop_unavailable: %w", err)
+		return contract.Response{}, fmt.Errorf("desktop_unavailable: %w", err)
 	}
 	defer conn.Close()
 
@@ -30,7 +31,7 @@ func Call(ctx context.Context, token []byte, tool domain.McpTool, params any) (m
 	if params != nil {
 		rawParams, err = json.Marshal(params)
 		if err != nil {
-			return mcp.Response{}, err
+			return contract.Response{}, err
 		}
 	}
 	wire := struct {
@@ -44,21 +45,21 @@ func Call(ctx context.Context, token []byte, tool domain.McpTool, params any) (m
 	}
 	body, err := json.Marshal(wire)
 	if err != nil {
-		return mcp.Response{}, err
+		return contract.Response{}, err
 	}
 	body = append(body, '\n')
 	if _, err := conn.Write(body); err != nil {
-		return mcp.Response{}, err
+		return contract.Response{}, err
 	}
 
-	reader := bufio.NewReader(conn)
+	reader := bufio.NewReader(io.LimitReader(conn, maxMessageBytes+1))
 	line, err := reader.ReadBytes('\n')
 	if err != nil {
-		return mcp.Response{}, err
+		return contract.Response{}, err
 	}
-	var resp mcp.Response
+	var resp contract.Response
 	if err := json.Unmarshal(line, &resp); err != nil {
-		return mcp.Response{}, err
+		return contract.Response{}, err
 	}
 	return resp, nil
 }

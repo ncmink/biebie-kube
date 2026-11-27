@@ -25,7 +25,16 @@ func main() {
 	log.SetOutput(os.Stderr)
 
 	grantID := flag.String("grant", "", "MCP grant id (mcp_…)")
+	printDataDir := flag.Bool("print-data-dir", false, "print the grant directory this helper reads, then exit")
 	flag.Parse()
+	if *printDataDir {
+		dir, err := store.McpDataDir()
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(dir)
+		return
+	}
 	if *grantID == "" {
 		fmt.Fprintln(os.Stderr, "biebie-kube-mcp: --grant is required")
 		os.Exit(2)

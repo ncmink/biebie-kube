@@ -11,10 +11,12 @@ const auditCapacity = 256
 
 // AuditEntry is one bounded audit record (metadata only).
 type AuditEntry struct {
-	At           time.Time
-	GrantID      string
-	ClientLabel  string
-	Tool         domain.McpTool
+	At            time.Time
+	GrantID       string
+	PublicationID string
+	Transport     string
+	ClientLabel   string
+	Tool          domain.McpTool
 	ClusterID    string
 	Namespace    string
 	Kind         string

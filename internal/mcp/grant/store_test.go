@@ -78,7 +78,10 @@ func TestStaleEpochRevokeCluster(t *testing.T) {
 		Permissions:    []domain.McpResourcePermissionID{domain.PermPods},
 		DataSharingAck: true,
 	}, "epoch-2")
-	store.RevokeCluster("c1", "epoch-1")
+	removed := store.RevokeCluster("c1", "epoch-1")
+	if len(removed) != 1 {
+		t.Fatalf("removed %v", removed)
+	}
 	if _, err := store.Authorize(tok1); err == nil {
 		t.Fatal("epoch-1 grant should be gone")
 	}

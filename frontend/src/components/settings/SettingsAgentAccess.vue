@@ -1,144 +1,127 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-
-import { api, message } from '@/api'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { McpService } from '@bindings/biebie-kube'
 import {
-  McpCapability,
-  McpTool,
-  McpAccessMode,
-  McpClientPreset,
-  McpResourcePermissionID,
+  McpRemoteTransportState,
   type McpActivityEntry,
   type McpGrant,
-  type McpGrantInput,
   type McpOverview,
-  type McpPermissionDefinition,
   type McpPermissionGroup,
+  type McpRemotePublication,
+  type McpRemoteSettings,
+  type McpRemoteTransportOverview,
 } from '@bindings/biebie-kube/internal/domain'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { copyToClipboard, message } from '@/api'
 import { useClusterStore } from '@/stores/clusters'
 import { useUIStore } from '@/stores/ui'
-import { ClusterState } from '@bindings/biebie-kube/internal/domain'
+import AgentAccessActivityTab from './agent/AgentAccessActivityTab.vue'
+import AgentAccessAgentsTab from './agent/AgentAccessAgentsTab.vue'
+import AgentAccessConnectionsTab from './agent/AgentAccessConnectionsTab.vue'
+import AgentAccessPolicyBar from './agent/AgentAccessPolicyBar.vue'
+import AgentDetailDrawer from './agent/AgentDetailDrawer.vue'
+import ConnectAgentWizard from './agent/ConnectAgentWizard.vue'
+import TunnelSetupDialog from './agent/TunnelSetupDialog.vue'
+import { buildAgentAccessRows, type AgentAccessRow } from './agent/agentAccessModel'
+
+type SubTab = 'agents' | 'connections' | 'activity'
 
 const clusters = useClusterStore()
 const ui = useUIStore()
+
+const activeSubTab = ref<SubTab>('agents')
+const loading = ref(true)
 
 const overview = ref<McpOverview | null>(null)
 const catalog = ref<McpPermissionGroup[]>([])
 const grants = ref<McpGrant[]>([])
 const activity = ref<McpActivityEntry[]>([])
-const loading = ref(true)
-const expanded = ref<Record<string, boolean>>({ workloads: true })
+const remoteOverview = ref<McpRemoteTransportOverview | null>(null)
+const remotePubs = ref<McpRemotePublication[]>([])
+const remoteSettings = ref<McpRemoteSettings>({
+  httpEnabled: false,
+  listenHost: '127.0.0.1',
+  listenPort: 17890,
+  publicHttpsHost: '',
+})
 
-const clientPreset = ref<McpClientPreset>(McpClientPreset.McpClientCursor)
-const clientLabel = ref('Cursor')
-const clusterId = ref('')
-const selectedNs = ref<string[]>([])
-const allNamespaces = ref(false)
-const clusterScoped = ref(false)
-const lifetimeMin = ref(30)
-const dataAck = ref(false)
-const productionAck = ref(false)
-const selectedPerms = ref<Set<McpResourcePermissionID>>(
-  new Set([McpResourcePermissionID.PermPods, McpResourcePermissionID.PermDeploy]),
+// Modals & Drawers
+const wizardOpen = ref(false)
+const tunnelGuideOpen = ref(false)
+const inspectedKey = ref<string | null>(null)
+
+// Transient one-time revealed bearer (never persisted; cleared on close/refresh of drawer)
+const revealedBearer = ref<{ publicationId: string; bearer: string } | null>(null)
+
+// Confirmation dialogs for destructive revocations
+const revokeTarget = ref<AgentAccessRow | null>(null)
+const revokeAllConfirmOpen = ref(false)
+
+let pollTimer: number | undefined
+
+const agentRows = computed<AgentAccessRow[]>(() =>
+  buildAgentAccessRows({
+    grants: grants.value,
+    publications: remotePubs.value,
+    activity: activity.value,
+    catalog: catalog.value,
+    clusters: clusters.clusters,
+  }),
 )
-const showCreate = ref(false)
-const copyLine = ref('')
 
-const presets = [
-  McpClientPreset.McpClientCursor,
-  McpClientPreset.McpClientClaudeCode,
-  McpClientPreset.McpClientCodex,
-  McpClientPreset.McpClientGrok,
-  McpClientPreset.McpClientGemini,
-  McpClientPreset.McpClientCustom,
-]
+const inspectedRow = computed<AgentAccessRow | null>(
+  () => agentRows.value.find((r) => r.key === inspectedKey.value) ?? null,
+)
 
-const lifetimes = [15, 30, 60, 480]
-
-const grantClusters = computed(() => clusters.clusters)
-
-const activeCluster = computed(() => grantClusters.value.find((c) => c.id === clusterId.value))
-
-const clusterSession = computed(() => (clusterId.value ? clusters.sessions[clusterId.value] : undefined))
-
-const clusterIsConnected = computed(() => clusterSession.value?.state === ClusterState.ClusterConnected)
-
-const clusterConnecting = computed(() => clusterSession.value?.state === ClusterState.ClusterConnecting)
-
-function clusterSessionLabel(id: string): string {
-  const s = clusters.sessions[id]?.state
-  if (s === ClusterState.ClusterConnected) return 'connected'
-  if (s === ClusterState.ClusterConnecting) return 'connecting'
-  if (s === ClusterState.ClusterWaitingAccess) return 'waiting for access'
-  return 'not connected'
-}
-
-const isProduction = computed(() => activeCluster.value?.environmentKind === 'production')
-
-const nsOptions = ref<string[]>([])
-/** Manual namespace entry when the cluster is not connected yet. */
-const namespacesManual = ref('default')
-
-const implementedPerms = computed(() => {
-  const out: McpPermissionDefinition[] = []
-  for (const g of catalog.value) {
-    for (const p of g.permissions ?? []) {
-      if (p.implemented) out.push(p)
-    }
-  }
-  return out
+const effectiveRemoteEndpoint = computed(() => {
+  if (remoteOverview.value?.publicEndpoint) return remoteOverview.value.publicEndpoint
+  return remoteOverview.value?.localEndpoint || 'http://127.0.0.1:17890/mcp'
 })
 
-watch(clientPreset, (p) => {
-  if (p !== McpClientPreset.McpClientCustom) clientLabel.value = p
+const connectionSummaryBadge = computed(() => {
+  const localOk = overview.value?.helperAvailable
+  const remoteListening = remoteOverview.value?.state === McpRemoteTransportState.McpRemoteListening
+  if (localOk && remoteListening) return 'Local + Remote active'
+  if (remoteListening) return 'Remote active'
+  if (localOk) return 'Local ready'
+  return 'Check connections'
 })
 
-async function waitForClusterConnected(id: string, timeoutMs = 120_000) {
-  const t0 = Date.now()
-  while (Date.now() - t0 < timeoutMs) {
-    const state = clusters.sessions[id]?.state
-    if (state === ClusterState.ClusterConnected) return true
-    if (state !== ClusterState.ClusterConnecting) return false
-    await new Promise((r) => setTimeout(r, 250))
+const revokeRowDetail = computed(() => {
+  const row = revokeTarget.value
+  if (!row) return ''
+  if (!row.grant && row.remotePublications.length > 0) {
+    return `Remove the unresolved remote credential for "${row.displayName}"?`
   }
-  return clusters.sessions[id]?.state === ClusterState.ClusterConnected
-}
-
-async function ensureClusterConnected(id: string) {
-  const state = clusters.sessions[id]?.state
-  if (state === ClusterState.ClusterConnected) {
-    return true
+  const pubCount = row.remotePublications.length
+  if (pubCount > 0) {
+    return `Revoke the access grant for "${row.displayName}" on ${row.clusterName}? This immediately invalidates its local stdio credential and ${pubCount} bound remote HTTP bearer credential(s).`
   }
-  if (state === ClusterState.ClusterConnecting) {
-    return waitForClusterConnected(id)
-  }
-  await clusters.connect(id)
-  if (clusters.sessions[id]?.state === ClusterState.ClusterConnected) {
-    return true
-  }
-  if (clusters.error) {
-    ui.say(clusters.error, 'bad')
-  }
-  return waitForClusterConnected(id, 60_000)
-}
-
-watch(clusterId, async (id) => {
-  if (!id) return
-  await ensureClusterConnected(id)
-  const cached = clusters.namespaces[id]
-  if (cached?.length) {
-    nsOptions.value = cached
-  } else if (clusters.sessions[id]?.state === ClusterState.ClusterConnected) {
-    nsOptions.value = await api.listNamespaces(id)
-  } else {
-    nsOptions.value = []
-  }
-  selectedNs.value = selectedNs.value.filter((n) => nsOptions.value.includes(n))
-  if (!selectedNs.value.length && nsOptions.value.includes('default')) {
-    selectedNs.value = ['default']
-  }
+  return `Revoke the access grant for "${row.displayName}" on ${row.clusterName}? Its local stdio helper token will stop working immediately.`
 })
+
+const revokeAllDetail = computed(() => {
+  const gCount = grants.value.length
+  const pCount = remotePubs.value.length
+  return `This will immediately revoke ${gCount} active grant${gCount === 1 ? '' : 's'} and ${pCount} remote HTTP credential${pCount === 1 ? '' : 's'} across all clusters. Connected AI clients will lose access right away.`
+})
+
+async function refresh() {
+  const [ov, gs, act, remOv, remPs, remSet] = await Promise.all([
+    McpService.McpOverview(),
+    McpService.ListMcpGrants(),
+    McpService.ListMcpActivity(),
+    McpService.McpRemoteTransportOverview(),
+    McpService.ListMcpRemotePublications(),
+    McpService.McpRemoteSettings(),
+  ])
+  overview.value = ov
+  grants.value = gs ?? []
+  activity.value = act ?? []
+  remoteOverview.value = remOv
+  remotePubs.value = remPs ?? []
+  remoteSettings.value = remSet
+}
 
 onMounted(async () => {
   loading.value = true
@@ -146,165 +129,195 @@ onMounted(async () => {
     if (!clusters.clusters.length) {
       await clusters.load()
     }
-    overview.value = await McpService.McpOverview()
     catalog.value = (await McpService.McpPermissionCatalog()) ?? []
-    grants.value = (await McpService.ListMcpGrants()) ?? []
-    activity.value = (await McpService.ListMcpActivity()) ?? []
-    if (grantClusters.value[0]) clusterId.value = grantClusters.value[0].id
+    await refresh()
+  } catch (err) {
+    ui.say(message(err), 'bad')
   } finally {
     loading.value = false
   }
+  pollTimer = window.setInterval(() => {
+    void refresh()
+  }, 10_000)
 })
 
-async function refresh() {
-  overview.value = await McpService.McpOverview()
-  grants.value = (await McpService.ListMcpGrants()) ?? []
-  activity.value = (await McpService.ListMcpActivity()) ?? []
-}
-
-async function toggleEnabled(on: boolean) {
-  await McpService.SetMcpEnabled(on)
-  await refresh()
-  ui.say(on ? 'Agent Access enabled.' : 'Agent Access disabled.', 'ok')
-}
-
-function toggleGroup(key: string) {
-  expanded.value[key] = !expanded.value[key]
-}
-
-function groupChecked(g: McpPermissionGroup) {
-  const impl = (g.permissions ?? []).filter((p) => p.implemented)
-  if (!impl.length) return false
-  return impl.every((p) => selectedPerms.value.has(p.id))
-}
-
-function groupIndeterminate(g: McpPermissionGroup) {
-  const impl = (g.permissions ?? []).filter((p) => p.implemented)
-  const n = impl.filter((p) => selectedPerms.value.has(p.id)).length
-  return n > 0 && n < impl.length
-}
-
-function toggleGroupSelection(g: McpPermissionGroup, on: boolean) {
-  for (const p of g.permissions ?? []) {
-    if (!p.implemented) continue
-    if (on) selectedPerms.value.add(p.id)
-    else selectedPerms.value.delete(p.id)
-  }
-}
-
-function togglePerm(id: McpResourcePermissionID) {
-  if (selectedPerms.value.has(id)) selectedPerms.value.delete(id)
-  else selectedPerms.value.add(id)
-}
-
-function formatLifetime(sec?: number) {
-  if (sec == null || sec <= 0) return 'expired'
-  if (sec < 3600) return `${Math.ceil(sec / 60)}m left`
-  return `${Math.floor(sec / 3600)}h ${Math.ceil((sec % 3600) / 60)}m left`
-}
-
-const effectiveSummary = computed(() => {
-  const perms = [...selectedPerms.value]
-  const ns = allNamespaces.value ? 'all namespaces (opt-in)' : selectedNs.value.join(', ') || '—'
-  return { mode: 'Observe only', namespaces: ns, permissions: perms.length, clusterScoped: clusterScoped.value }
+onBeforeUnmount(() => {
+  window.clearInterval(pollTimer)
+  revealedBearer.value = null
 })
 
-async function createGrant() {
-  if (!dataAck.value) {
-    ui.say('Acknowledge data sharing before creating a grant.', 'bad')
-    return
-  }
-  if (isProduction.value && !productionAck.value) {
-    ui.say('Production cluster requires extra confirmation.', 'bad')
-    return
-  }
-  if (!clusterId.value || selectedPerms.value.size === 0) {
-    ui.say('Select cluster and at least one permission.', 'bad')
-    return
-  }
-  let grantNamespaces = selectedNs.value
-  if (!allNamespaces.value) {
-    if (!grantNamespaces.length && nsOptions.value.length === 0) {
-      grantNamespaces = namespacesManual.value
-        .split(/[\s,]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-    }
-    if (grantNamespaces.length === 0) {
-      ui.say('Select or type at least one namespace.', 'bad')
-      return
-    }
-  }
-  if (!clusterIsConnected.value) {
-    const ok = await ensureClusterConnected(clusterId.value)
-    if (!ok) {
-      ui.say('This cluster must be connected before creating a grant.', 'bad')
-      return
-    }
-  }
-  const caps: McpCapability[] = []
-  if (clusterScoped.value) caps.push(McpCapability.McpCapClusterScopedInventory)
-  if (allNamespaces.value) caps.push(McpCapability.McpCapAllNamespaces)
+function openInspect(row: AgentAccessRow) {
+  revealedBearer.value = null
+  inspectedKey.value = row.key
+}
 
-  const input: McpGrantInput = {
-    clientLabel: clientLabel.value.trim() || 'MCP client',
-    clientPreset: clientPreset.value,
-    clusterId: clusterId.value,
-    namespaces: allNamespaces.value ? [] : [...grantNamespaces],
-    allNamespaces: allNamespaces.value,
-    tools: [
-      McpTool.McpToolListSharedClusters,
-      McpTool.McpToolListResources,
-      McpTool.McpToolGetResourceSummary,
-      McpTool.McpToolExplainResource,
-    ],
-    permissions: [...selectedPerms.value] as McpResourcePermissionID[],
-    capabilities: caps,
-    accessMode: McpAccessMode.McpAccessObserve,
-    lifetimeMin: lifetimeMin.value,
-    dataSharingAck: true,
-    productionAck: productionAck.value,
+function closeInspect() {
+  revealedBearer.value = null
+  inspectedKey.value = null
+}
+
+async function copyText(label: string, text: string) {
+  if (!text || !(await copyToClipboard(text))) {
+    ui.say('Could not copy to clipboard.', 'bad')
+    return
   }
+  ui.say(`${label} copied.`, 'ok')
+}
+
+async function copyLocalConfig(grantId: string) {
   try {
-    const g = await McpService.CreateMcpGrant(input)
+    const cfg = await McpService.McpClientConfig(grantId)
+    await copyText('Client configuration', cfg.cursorJson)
+  } catch (err) {
+    ui.say(message(err), 'bad')
+  }
+}
+
+async function handleCopySetup(row: AgentAccessRow) {
+  if (!row.grant) return
+  if (row.remotePublications.length > 0 && overview.value && !overview.value.helperAvailable) {
+    await copyText('Remote endpoint', effectiveRemoteEndpoint.value)
+    return
+  }
+  if (row.connectionKind === 'local') {
+    await copyLocalConfig(row.grant.id)
+    return
+  }
+  // Dual: if remote bearer exists and public endpoint configured, copy public endpoint, otherwise local config
+  if (remoteOverview.value?.publicEndpoint) {
+    await copyText('Remote endpoint', remoteOverview.value.publicEndpoint)
+  } else {
+    await copyLocalConfig(row.grant.id)
+  }
+}
+
+async function issueRemoteFromDrawer(grantId: string, lifetimeMin: number) {
+  try {
+    const created = await McpService.EnableMcpRemotePublication({
+      grantId,
+      lifetimeMin,
+    })
+    revealedBearer.value = {
+      publicationId: created.publication.id,
+      bearer: created.bearer,
+    }
     await refresh()
-    showCreate.value = false
-    ui.say(`Access grant created for ${g.clientLabel}.`, 'ok')
+    ui.say('Remote bearer issued — copy it now.', 'ok')
   } catch (err) {
     ui.say(message(err), 'bad')
   }
 }
 
-async function revoke(id: string) {
-  if (!McpService.RevokeMcpGrant(id)) {
-    ui.say('Grant already ended.', 'bad')
-    return
-  }
-  await refresh()
-}
-
-async function revokeAll() {
-  if (!window.confirm('Revoke every active Agent Access grant?')) return
-  McpService.RevokeAllMcpGrants()
-  await refresh()
-  ui.say('All grants revoked.', 'ok')
-}
-
-async function copyClientConfig(id: string) {
+async function rotateRemoteCredential(publicationId: string, openRow?: AgentAccessRow) {
   try {
-    const cfg = await McpService.McpClientConfig(id)
-    copyLine.value = cfg.cursorJson
-    await navigator.clipboard.writeText(cfg.cursorJson)
-    ui.say('Cursor mcp.json snippet copied.', 'ok')
+    const rotated = await McpService.RotateMcpRemotePublication(publicationId)
+    revealedBearer.value = {
+      publicationId: rotated.publication.id,
+      bearer: rotated.bearer,
+    }
+    if (openRow) {
+      inspectedKey.value = openRow.key
+    }
+    await refresh()
+    ui.say('Remote bearer rotated — copy the new secret now.', 'ok')
   } catch (err) {
     ui.say(message(err), 'bad')
   }
 }
 
-async function copyGrantId(id: string) {
+async function revokeSingleRemoteCredential(publicationId: string) {
   try {
-    await navigator.clipboard.writeText(id)
-    ui.say('MCP grant ID copied.', 'ok')
+    const ok = await McpService.RevokeMcpRemotePublication(publicationId)
+    if (!ok) {
+      ui.say('Remote credential already ended.', 'bad')
+      return
+    }
+    if (revealedBearer.value?.publicationId === publicationId) {
+      revealedBearer.value = null
+    }
+    await refresh()
+    ui.say('Remote credential revoked. Underlying local grant remains active.', 'ok')
+  } catch (err) {
+    ui.say(message(err), 'bad')
+  }
+}
+
+function requestRevokeRow(row: AgentAccessRow) {
+  revokeTarget.value = row
+}
+
+async function confirmRevokeRow() {
+  const row = revokeTarget.value
+  revokeTarget.value = null
+  if (!row) return
+
+  try {
+    if (row.grant) {
+      const ok = await McpService.RevokeMcpGrant(row.grant.id)
+      if (!ok) {
+        ui.say('Grant already ended.', 'bad')
+      } else {
+        ui.say(`Revoked access for ${row.displayName}.`, 'ok')
+      }
+    } else {
+      for (const pub of row.remotePublications) {
+        await McpService.RevokeMcpRemotePublication(pub.id)
+      }
+      ui.say(`Removed credential for ${row.displayName}.`, 'ok')
+    }
+    if (inspectedKey.value === row.key) {
+      closeInspect()
+    }
+    await refresh()
+  } catch (err) {
+    ui.say(message(err), 'bad')
+  }
+}
+
+async function confirmRevokeAll() {
+  revokeAllConfirmOpen.value = false
+  try {
+    await McpService.RevokeAllMcpGrants()
+    // Also clean up any orphaned remote credentials whose grants were already gone
+    for (const pub of remotePubs.value) {
+      await McpService.RevokeMcpRemotePublication(pub.id)
+    }
+    closeInspect()
+    await refresh()
+    ui.say('All agent grants and remote credentials revoked.', 'ok')
+  } catch (err) {
+    ui.say(message(err), 'bad')
+  }
+}
+
+async function toggleAllowNewGrants(enabled: boolean) {
+  try {
+    await McpService.SetMcpEnabled(enabled)
+    await refresh()
+    ui.say(enabled ? 'New agent grants allowed.' : 'New agent grants paused.', 'ok')
+  } catch (err) {
+    ui.say(message(err), 'bad')
+  }
+}
+
+async function toggleRemoteListener(enabled: boolean) {
+  const next: McpRemoteSettings = { ...remoteSettings.value, httpEnabled: enabled }
+  try {
+    await McpService.SetMcpRemoteSettings(next)
+    await refresh()
+    ui.say(enabled ? 'Remote MCP loopback listener started.' : 'Remote MCP listener stopped.', 'ok')
+  } catch (err) {
+    await refresh()
+    ui.say(message(err), 'bad')
+  }
+}
+
+async function saveRemoteHostname(hostname: string) {
+  const next: McpRemoteSettings = { ...remoteSettings.value, publicHttpsHost: hostname }
+  try {
+    await McpService.SetMcpRemoteSettings(next)
+    await refresh()
+    ui.say(hostname ? 'Public HTTPS hostname saved.' : 'Public HTTPS hostname cleared.', 'ok')
   } catch (err) {
     ui.say(message(err), 'bad')
   }
@@ -312,253 +325,175 @@ async function copyGrantId(id: string) {
 </script>
 
 <template>
-  <section class="space-y-6 text-sm">
-    <header class="space-y-1">
-      <h2 class="text-base font-semibold text-ink">Agent Access</h2>
-      <p class="max-w-2xl text-xs leading-relaxed text-ink-muted">
-        Local read-only MCP for AI clients. Biebie Kube enforces grants; helpers never hold cluster credentials.
-        Assisted operations are observe-only in this release.
-      </p>
+  <section class="space-y-4 text-sm">
+    <!-- Top Header + Primary Action -->
+    <header class="flex flex-wrap items-start justify-between gap-3">
+      <div class="space-y-1">
+        <h2 class="text-base font-semibold text-ink">Agent Access</h2>
+        <p class="max-w-xl text-xs leading-relaxed text-ink-muted">
+          Grant AI agents scoped, read-only visibility into your clusters. Biebie Kube enforces permissions; kubeconfigs and Secrets never leave this app.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        class="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-surface-1 hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-40"
+        :disabled="!overview?.enabled"
+        :title="!overview?.enabled ? 'Enable Allow new grants in Access policy below to connect an agent' : undefined"
+        @click="wizardOpen = true"
+      >
+        Connect agent
+      </button>
     </header>
 
-    <div v-if="overview" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="rounded-lg border border-line bg-surface-2/70 px-3 py-2.5">
-        <p class="text-[10px] font-semibold uppercase tracking-wider text-ink-faint">MCP server</p>
-        <p class="mt-1 font-medium" :class="overview.enabled ? 'text-ok' : 'text-ink-muted'">
-          {{ overview.enabled ? 'Enabled' : 'Disabled' }}
-        </p>
-        <label class="mt-2 flex items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            class="accent-[var(--color-brand)]"
-            :checked="overview.enabled"
-            @change="toggleEnabled(($event.target as HTMLInputElement).checked)"
-          />
-          Allow new grants
-        </label>
-      </div>
-      <div class="rounded-lg border border-line bg-surface-2/70 px-3 py-2.5">
-        <p class="text-[10px] font-semibold uppercase tracking-wider text-ink-faint">Transport</p>
-        <p class="mt-1 text-xs text-ink">{{ overview.transport }}</p>
-        <p v-if="overview.bridgeAddress" class="mt-1 truncate font-mono text-[10px] text-ink-faint">{{ overview.bridgeAddress }}</p>
-      </div>
-      <div class="rounded-lg border border-line bg-surface-2/70 px-3 py-2.5">
-        <p class="text-[10px] font-semibold uppercase tracking-wider text-ink-faint">Helper</p>
-        <p class="mt-1" :class="overview.helperAvailable ? 'text-ok' : 'text-bad'">
-          {{ overview.helperAvailable ? 'Available' : 'Not found' }}
-        </p>
-        <p v-if="overview.helperPath" class="mt-1 truncate font-mono text-[10px] text-ink-faint">{{ overview.helperPath }}</p>
-      </div>
-      <div class="rounded-lg border border-line bg-surface-2/70 px-3 py-2.5">
-        <p class="text-[10px] font-semibold uppercase tracking-wider text-ink-faint">Active grants</p>
-        <p class="mt-1 text-lg font-semibold text-ink">{{ overview.activeGrantCount }}</p>
-        <p class="mt-1 text-[10px] text-ink-faint">{{ activity.length }} recent events</p>
-      </div>
+    <!-- Internal Navigation Sub-tabs: Agents (default) | Connections | Activity -->
+    <div class="flex items-center justify-between border-b border-line">
+      <nav class="flex items-center gap-1" aria-label="Agent Access views">
+        <button
+          type="button"
+          class="flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors"
+          :class="
+            activeSubTab === 'agents'
+              ? 'border-brand text-brand'
+              : 'border-transparent text-ink-muted hover:text-ink'
+          "
+          @click="activeSubTab = 'agents'"
+        >
+          <span>Agents</span>
+          <span class="rounded-full bg-surface-3 px-1.5 py-0.2 text-[10px] text-ink-muted">
+            {{ agentRows.length }}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors"
+          :class="
+            activeSubTab === 'connections'
+              ? 'border-brand text-brand'
+              : 'border-transparent text-ink-muted hover:text-ink'
+          "
+          @click="activeSubTab = 'connections'"
+        >
+          <span>Connections</span>
+          <span class="rounded bg-surface-3 px-1.5 py-0.2 text-[10px] text-ink-faint">
+            {{ connectionSummaryBadge }}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors"
+          :class="
+            activeSubTab === 'activity'
+              ? 'border-brand text-brand'
+              : 'border-transparent text-ink-muted hover:text-ink'
+          "
+          @click="activeSubTab = 'activity'"
+        >
+          <span>Activity</span>
+          <span v-if="activity.length" class="rounded-full bg-surface-3 px-1.5 py-0.2 text-[10px] text-ink-muted">
+            {{ activity.length }}
+          </span>
+        </button>
+      </nav>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        class="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-surface-1 hover:bg-brand-strong"
-        :disabled="!overview?.enabled"
-        @click="showCreate = !showCreate"
-      >
-        {{ showCreate ? 'Hide grant form' : 'Create access grant' }}
-      </button>
-      <button
-        v-if="grants.length"
-        type="button"
-        class="rounded-lg border border-line px-3 py-1.5 text-xs text-bad hover:border-bad/50"
-        @click="revokeAll"
-      >
-        Revoke all
-      </button>
-    </div>
+    <!-- Active Sub-tab Content -->
+    <AgentAccessAgentsTab
+      v-if="activeSubTab === 'agents'"
+      :rows="agentRows"
+      :can-connect="Boolean(overview?.enabled)"
+      :loading="loading"
+      :remote-endpoint="remoteOverview?.state === McpRemoteTransportState.McpRemoteListening ? effectiveRemoteEndpoint : undefined"
+      @connect="wizardOpen = true"
+      @inspect="openInspect"
+      @copy-config="handleCopySetup"
+      @rotate-remote="(pubId, row) => rotateRemoteCredential(pubId, row)"
+      @revoke-row="requestRevokeRow"
+    />
 
-    <div v-if="showCreate && overview?.enabled" class="rounded-xl border border-line bg-surface-2/50 p-4 space-y-4">
-      <div class="grid gap-3 sm:grid-cols-2">
-        <label class="block text-xs">
-          <span class="font-semibold text-ink-faint">AI client</span>
-          <select v-model="clientPreset" class="mt-1 w-full rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-ink">
-            <option v-for="p in presets" :key="p" :value="p">{{ p }}</option>
-          </select>
-        </label>
-        <label class="block text-xs">
-          <span class="font-semibold text-ink-faint">Label</span>
-          <input v-model="clientLabel" class="mt-1 w-full rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-ink" />
-        </label>
-        <label class="block text-xs sm:col-span-2">
-          <span class="font-semibold text-ink-faint">Cluster</span>
-          <select v-model="clusterId" class="mt-1 w-full rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-ink">
-            <option v-for="c in grantClusters" :key="c.id" :value="c.id">
-              {{ c.name }} · {{ c.environmentKind }} · {{ clusterSessionLabel(c.id) }}
-            </option>
-          </select>
-          <p v-if="clusterId && clusterConnecting" class="mt-1 text-[10px] text-info">Connecting…</p>
-          <p v-else-if="clusterId && !clusterIsConnected" class="mt-1 text-[10px] text-warn">
-            Not connected — finish access/VPN if prompted, or pick another cluster.
-          </p>
-        </label>
-        <label class="block text-xs sm:col-span-2">
-          <span class="font-semibold text-ink-faint">Namespaces</span>
-          <input
-            v-if="!allNamespaces && nsOptions.length === 0"
-            v-model="namespacesManual"
-            class="mt-1 w-full rounded-lg border border-line bg-surface-2 px-2 py-1.5 font-mono text-xs text-ink"
-            placeholder="default, kube-system"
-          />
-          <div v-else-if="!allNamespaces" class="mt-1 flex flex-wrap gap-1.5">
-            <button
-              v-for="ns in nsOptions"
-              :key="ns"
-              type="button"
-              class="rounded-full border px-2 py-0.5 text-[11px]"
-              :class="selectedNs.includes(ns) ? 'border-brand bg-brand/15 text-ink' : 'border-line text-ink-muted'"
-              @click="selectedNs.includes(ns) ? (selectedNs = selectedNs.filter((x) => x !== ns)) : selectedNs.push(ns)"
-            >
-              {{ ns }}
-            </button>
-          </div>
-          <p v-else class="mt-1 text-ink-muted">All namespaces (explicit opt-in)</p>
-        </label>
-        <label class="flex items-center gap-2 text-xs sm:col-span-2">
-          <input v-model="allNamespaces" type="checkbox" class="accent-[var(--color-brand)]" />
-          All namespaces (requires separate opt-in)
-        </label>
-        <label class="block text-xs">
-          <span class="font-semibold text-ink-faint">Expiration</span>
-          <select v-model.number="lifetimeMin" class="mt-1 w-full rounded-lg border border-line bg-surface-2 px-2 py-1.5">
-            <option v-for="m in lifetimes" :key="m" :value="m">{{ m }} minutes</option>
-          </select>
-        </label>
-        <label class="flex items-center gap-2 text-xs">
-          <input v-model="clusterScoped" type="checkbox" class="accent-[var(--color-brand)]" />
-          Cluster-scoped inventory (nodes, cluster-wide reads)
-        </label>
-      </div>
+    <AgentAccessConnectionsTab
+      v-else-if="activeSubTab === 'connections'"
+      :overview="overview"
+      :remote-overview="remoteOverview"
+      :remote-settings="remoteSettings"
+      @toggle-remote-listener="toggleRemoteListener"
+      @save-hostname="saveRemoteHostname"
+      @copy-text="copyText"
+      @open-tunnel-guide="tunnelGuideOpen = true"
+    />
 
-      <div class="space-y-2">
-        <p class="text-[11px] font-semibold uppercase tracking-wider text-ink-faint">Resource permissions</p>
-        <div v-for="g in catalog" :key="g.key" class="rounded-lg border border-line/70">
-          <button
-            type="button"
-            class="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-ink"
-            @click="toggleGroup(g.key)"
-          >
-            <input
-              type="checkbox"
-              class="accent-[var(--color-brand)]"
-              :checked="groupChecked(g)"
-              :indeterminate="groupIndeterminate(g)"
-              @click.stop
-              @change="toggleGroupSelection(g, ($event.target as HTMLInputElement).checked)"
-            />
-            {{ g.title }}
-            <span class="ml-auto text-ink-faint">{{ expanded[g.key] ? '▾' : '▸' }}</span>
-          </button>
-          <ul v-show="expanded[g.key]" class="border-t border-line/60 px-3 py-2 space-y-1">
-            <li v-for="p in g.permissions" :key="p.id" class="flex items-start gap-2 text-xs">
-              <input
-                type="checkbox"
-                class="mt-0.5 accent-[var(--color-brand)]"
-                :disabled="!p.implemented"
-                :checked="selectedPerms.has(p.id)"
-                @change="togglePerm(p.id)"
-              />
-              <span :class="p.implemented ? 'text-ink' : 'text-ink-faint line-through'">
-                {{ p.title }}
-                <span v-if="!p.implemented" class="text-[10px]"> (planned)</span>
-              </span>
-            </li>
-          </ul>
-        </div>
-      </div>
+    <AgentAccessActivityTab
+      v-else-if="activeSubTab === 'activity'"
+      :activity="activity"
+      :clusters="clusters.clusters"
+    />
 
-      <div class="rounded-lg bg-surface-3 px-3 py-2 text-xs text-ink-muted">
-        <strong class="text-ink">Effective access:</strong> {{ effectiveSummary.mode }} · {{ effectiveSummary.namespaces }} ·
-        {{ effectiveSummary.permissions }} permission(s)
-        <span v-if="effectiveSummary.clusterScoped"> · cluster-scoped opt-in</span>
-      </div>
+    <!-- Global Access Policy Controls -->
+    <AgentAccessPolicyBar
+      :allow-new-grants="Boolean(overview?.enabled)"
+      :active-grant-count="grants.length"
+      :remote-credential-count="remotePubs.length"
+      @toggle-allow-new-grants="toggleAllowNewGrants"
+      @request-revoke-all="revokeAllConfirmOpen = true"
+    />
 
-      <label class="flex items-start gap-2 text-xs">
-        <input v-model="dataAck" type="checkbox" class="mt-0.5 accent-[var(--color-brand)]" />
-        Names in granted namespaces may leave this computer for my MCP client and its provider.
-      </label>
-      <label v-if="isProduction" class="flex items-start gap-2 text-xs">
-        <input v-model="productionAck" type="checkbox" class="mt-0.5 accent-[var(--color-brand)]" />
-        I understand this is a production cluster.
-      </label>
+    <!-- 4-Step Connect Agent Wizard -->
+    <ConnectAgentWizard
+      :open="wizardOpen"
+      :catalog="catalog"
+      :overview="overview"
+      :remote-overview="remoteOverview"
+      :remote-settings="remoteSettings"
+      @close="wizardOpen = false"
+      @created="refresh"
+    />
 
-      <button type="button" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-surface-1" @click="createGrant">
-        Create grant
-      </button>
-    </div>
+    <!-- Agent Permissions & Credentials Detail Modal -->
+    <AgentDetailDrawer
+      :row="inspectedRow"
+      :local-helper-usable="Boolean(overview?.helperAvailable)"
+      :remote-endpoint-url="effectiveRemoteEndpoint"
+      :local-endpoint-url="remoteOverview?.localEndpoint || 'http://127.0.0.1:17890/mcp'"
+      :revealed-bearer="revealedBearer"
+      @close="closeInspect"
+      @copy-local-config="copyLocalConfig"
+      @copy-text="copyText"
+      @issue-remote-credential="issueRemoteFromDrawer"
+      @rotate-remote-credential="(pubId) => rotateRemoteCredential(pubId)"
+      @revoke-remote-credential="revokeSingleRemoteCredential"
+      @revoke-grant="requestRevokeRow"
+    />
 
-    <div v-if="grants.length" class="space-y-2">
-      <h3 class="text-[11px] font-semibold uppercase tracking-wider text-ink-faint">Active grants</h3>
-      <article
-        v-for="g in grants"
-        :key="g.id"
-        class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-2/40 px-3 py-2.5"
-      >
-        <div class="min-w-0">
-          <p class="font-medium text-ink">{{ g.clientLabel }}</p>
-          <p class="text-xs text-ink-muted">
-            {{ g.clusterName }} · {{ g.environment }} ·
-            {{ g.allNamespaces ? 'all namespaces' : g.namespaces?.join(', ') }}
-          </p>
-          <p class="mt-0.5 text-[10px] text-ink-faint">
-            {{ g.accessMode || 'observe' }} · {{ g.permissions?.length ?? 0 }} resources · {{ formatLifetime(g.remainingLifetimeS) }}
-          </p>
-          <p class="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-ink-faint">
-            <span class="shrink-0 font-semibold uppercase tracking-wide">MCP grant</span>
-            <code
-              class="max-w-full truncate rounded border border-line/70 bg-surface-3/80 px-1.5 py-0.5 font-mono text-[10px] text-ink"
-              :title="g.id"
-            >
-              {{ g.id }}
-            </code>
-            <button
-              type="button"
-              class="shrink-0 rounded border border-line/70 px-1.5 py-0.5 text-[10px] hover:border-brand/40"
-              @click="copyGrantId(g.id)"
-            >
-              Copy ID
-            </button>
-          </p>
-        </div>
-        <div class="flex shrink-0 gap-1.5">
-          <button type="button" class="rounded border border-line px-2 py-1 text-[10px] hover:border-brand/40" @click="copyClientConfig(g.id)">
-            Copy client config
-          </button>
-          <button type="button" class="rounded border border-line px-2 py-1 text-[10px] text-bad" @click="revoke(g.id)">Revoke</button>
-        </div>
-      </article>
-    </div>
-    <p v-else-if="!loading" class="text-xs text-ink-muted">No active grants.</p>
+    <!-- Manual Tobiro & External Tunnel Guide -->
+    <TunnelSetupDialog
+      :open="tunnelGuideOpen"
+      :listen-host="remoteOverview?.listenHost || '127.0.0.1'"
+      :listen-port="remoteOverview?.listenPort || 17890"
+      :public-https-host="remoteSettings.publicHttpsHost"
+      @close="tunnelGuideOpen = false"
+    />
 
-    <div v-if="activity.length" class="space-y-2">
-      <h3 class="text-[11px] font-semibold uppercase tracking-wider text-ink-faint">Recent activity</h3>
-      <div class="max-h-48 overflow-auto rounded-lg border border-line">
-        <table class="w-full text-left text-[11px]">
-          <thead class="sticky top-0 bg-surface-2 text-ink-faint">
-            <tr>
-              <th class="px-2 py-1">Time</th>
-              <th class="px-2 py-1">Client</th>
-              <th class="px-2 py-1">Tool</th>
-              <th class="px-2 py-1">Outcome</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(a, i) in [...activity].reverse().slice(0, 20)" :key="i" class="border-t border-line/50">
-              <td class="px-2 py-1 font-mono">{{ new Date(a.at).toLocaleTimeString() }}</td>
-              <td class="px-2 py-1">{{ a.clientLabel || '—' }}</td>
-              <td class="px-2 py-1">{{ a.tool }}</td>
-              <td class="px-2 py-1" :class="a.outcome === 'ok' ? 'text-ok' : 'text-bad'">{{ a.outcome }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <!-- Confirm Revoke Single Grant / Row -->
+    <ConfirmDialog
+      :open="Boolean(revokeTarget)"
+      :title="revokeTarget?.grant ? `Revoke ${revokeTarget.displayName}?` : `Remove ${revokeTarget?.displayName} credential?`"
+      :detail="revokeRowDetail"
+      :cluster="revokeTarget?.cluster"
+      :confirm-label="revokeTarget?.grant ? 'Revoke grant' : 'Remove credential'"
+      @cancel="revokeTarget = null"
+      @confirm="confirmRevokeRow"
+    />
+
+    <!-- Confirm Revoke All Access -->
+    <ConfirmDialog
+      :open="revokeAllConfirmOpen"
+      title="Revoke all AI agent access?"
+      :detail="revokeAllDetail"
+      confirm-label="Revoke all access"
+      @cancel="revokeAllConfirmOpen = false"
+      @confirm="confirmRevokeAll"
+    />
   </section>
 </template>

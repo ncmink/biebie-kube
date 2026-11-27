@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 
 	"biebie-kube/internal/domain"
@@ -11,12 +10,14 @@ import (
 )
 
 // Overview reports Agent Access status for the UI.
-func (s *Service) Overview(helperPath string) domain.McpOverview {
+func (s *Service) Overview(helper HelperStatus) domain.McpOverview {
 	out := domain.McpOverview{
 		Enabled:            s.Enabled(),
 		Transport:          "stdio → local bridge",
-		HelperAvailable:    helperPath != "" && fileExists(helperPath),
-		HelperPath:         helperPath,
+		HelperAvailable:    helper.Usable(),
+		HelperPath:         helper.Path,
+		HelperProblem:      helper.Problem,
+		HelperSearched:     helper.Searched,
 		McpEnabledGlobally: s.Enabled(),
 	}
 	if s.grants != nil {
@@ -30,9 +31,9 @@ func (s *Service) Overview(helperPath string) domain.McpOverview {
 	return out
 }
 
-// PermissionCatalog returns permission groups for the UI.
+// PermissionCatalog returns grantable permission groups for the new-grant UI.
 func (s *Service) PermissionCatalog() []domain.McpPermissionGroup {
-	return permissions.Catalog()
+	return permissions.GrantableCatalog()
 }
 
 func fileExists(path string) bool {
@@ -80,25 +81,4 @@ func escapeJSON(s string) string {
 		}
 	}
 	return string(out)
-}
-
-// ResolveHelperPath finds the installed helper next to the desktop binary or in bin/.
-func ResolveHelperPath() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	dir := filepath.Dir(exe)
-	for _, name := range []string{"biebie-kube-mcp", "biebie-kube-mcp.exe"} {
-		p := filepath.Join(dir, name)
-		if fileExists(p) {
-			return p
-		}
-	}
-	// common dev layout: .../biebie-kube/bin/biebie-kube-mcp
-	candidate := filepath.Join(dir, "bin", "biebie-kube-mcp")
-	if fileExists(candidate) {
-		return candidate
-	}
-	return ""
 }

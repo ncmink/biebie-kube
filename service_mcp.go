@@ -38,7 +38,7 @@ func (s *McpService) McpOverview(ctx context.Context) domain.McpOverview {
 	if s.core.mcp == nil {
 		return domain.McpOverview{}
 	}
-	return s.core.mcp.Overview(mcp.ResolveHelperPath())
+	return s.core.mcp.Overview(mcp.LocateHelper())
 }
 
 func (s *McpService) McpPermissionCatalog(ctx context.Context) []domain.McpPermissionGroup {
@@ -88,9 +88,75 @@ func (s *McpService) McpClientConfig(ctx context.Context, grantID string) (domai
 	if s.core.mcp == nil {
 		return domain.McpClientConfig{}, describe(errNoMCP)
 	}
-	cfg, ok := s.core.mcp.ClientConfig(grantID, mcp.ResolveHelperPath())
+	helper := mcp.LocateHelper()
+	if !helper.Usable() {
+		return domain.McpClientConfig{}, describe(errors.New(helper.Problem))
+	}
+	cfg, ok := s.core.mcp.ClientConfig(grantID, helper.Path)
 	if !ok {
 		return domain.McpClientConfig{}, describe(errors.New("grant not found"))
 	}
 	return cfg, nil
+}
+
+func (s *McpService) ListMcpRemotePublications(ctx context.Context) []domain.McpRemotePublication {
+	if s.core.mcp == nil {
+		return nil
+	}
+	return s.core.mcp.ListRemotePublications()
+}
+
+func (s *McpService) EnableMcpRemotePublication(ctx context.Context, in domain.McpRemotePublicationInput) (domain.McpRemotePublicationCreated, error) {
+	if s.core.mcp == nil {
+		return domain.McpRemotePublicationCreated{}, describe(errNoMCP)
+	}
+	out, err := s.core.mcp.EnableRemotePublication(in)
+	return out, describe(err)
+}
+
+func (s *McpService) RotateMcpRemotePublication(ctx context.Context, publicationID string) (domain.McpRemotePublicationCreated, error) {
+	if s.core.mcp == nil {
+		return domain.McpRemotePublicationCreated{}, describe(errNoMCP)
+	}
+	out, err := s.core.mcp.RotateRemotePublication(publicationID)
+	return out, describe(err)
+}
+
+func (s *McpService) RevokeMcpRemotePublication(ctx context.Context, publicationID string) bool {
+	if s.core.mcp == nil {
+		return false
+	}
+	return s.core.mcp.RevokeRemotePublication(publicationID)
+}
+
+func (s *McpService) McpRemoteSettings(ctx context.Context) domain.McpRemoteSettings {
+	if s.core.mcp == nil {
+		return domain.McpRemoteSettings{}
+	}
+	return s.core.mcp.RemoteHTTPSettings()
+}
+
+func (s *McpService) SetMcpRemoteSettings(ctx context.Context, settings domain.McpRemoteSettings) error {
+	if s.core.mcp == nil {
+		return nil
+	}
+	if err := s.core.store.Update(func(d *store.Data) error {
+		d.McpRemote = settings
+		return nil
+	}); err != nil {
+		return describe(err)
+	}
+	s.core.mcp.SetRemoteHTTP(settings)
+	if settings.HttpEnabled {
+		return describe(s.core.mcp.StartRemoteHTTP())
+	}
+	s.core.mcp.StopRemoteHTTP()
+	return nil
+}
+
+func (s *McpService) McpRemoteTransportOverview(ctx context.Context) domain.McpRemoteTransportOverview {
+	if s.core.mcp == nil {
+		return domain.McpRemoteTransportOverview{}
+	}
+	return s.core.mcp.RemoteTransportOverview()
 }

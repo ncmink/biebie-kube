@@ -59,6 +59,9 @@ type Data struct {
 	// McpEnabled lets the user turn MCP grant creation on without removing the bridge.
 	McpEnabled bool `json:"mcpEnabled,omitempty"`
 
+	// McpRemote holds loopback HTTP MCP settings (disabled by default).
+	McpRemote domain.McpRemoteSettings `json:"mcpRemote,omitempty"`
+
 	// CertHealth holds per-cluster certificate health choices: a provider
 	// override and an optional Prometheus service reference.
 	CertHealth []CertHealthRecord `json:"certHealth,omitempty"`

@@ -46,3 +46,5 @@ flowchart LR
 ## Phase 1 non-goals
 
 Remote MCP, mutations, generic Kubernetes proxy, raw logs/manifests, `biebie-protocol` IPC changes, Linux helper support in release packaging.
+
+**Phase 2 remote transport** (optional loopback Streamable HTTP, user-owned tunnel, separate remote bearer credentials) is specified in [`mcp-remote-transport-design.md`](mcp-remote-transport-design.md); stdio helper remains the default.

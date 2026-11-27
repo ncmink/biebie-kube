@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 
 import ResourceAuthoring from '@/components/settings/ResourceAuthoring.vue'
+import SettingsAgentAccess from '@/components/settings/SettingsAgentAccess.vue'
 import SettingsAI from '@/components/settings/SettingsAI.vue'
 import SettingsFontsThemes from '@/components/settings/SettingsFontsThemes.vue'
 import SettingsLocations from '@/components/settings/SettingsLocations.vue'
@@ -29,7 +30,8 @@ const tabs: { id: SettingsTab; label: string }[] = [
   { id: 'fonts', label: 'Fonts & Themes' },
   { id: 'locations', label: 'Locations' },
   { id: 'authoring', label: 'Authoring' },
-  { id: 'ai', label: 'AI' },
+  { id: 'ai', label: 'Ask AI' },
+  { id: 'agent', label: 'Agent Access' },
   { id: 'keymap', label: 'Keymap' },
 ]
 
@@ -140,6 +142,13 @@ onMounted(loadMeta)
           <path d="m12 3 1.2 3.6L17 8l-3.8 1.2L12 13l-1.2-3.8L7 8l3.8-1.4Z" />
           <path d="M5 14l.8 2.2L8 17l-2.2.8L5 20l-.8-2.2L2 17l2.2-.8Z" />
           <path d="M19 14l.8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8Z" />
+        </svg>
+
+        <!-- Agent Access: Shield with key icon -->
+        <svg v-else-if="tab.id === 'agent'" viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6Z" />
+          <circle cx="12" cy="10.5" r="2" />
+          <path d="M12 12.5v4M12 14.5h1.5" />
         </svg>
 
         <!-- Keymap: Keyboard icon -->
@@ -432,6 +441,10 @@ onMounted(loadMeta)
 
     <div v-else-if="settings.activeTab === 'ai'" class="mx-auto max-w-2xl">
       <SettingsAI />
+    </div>
+
+    <div v-else-if="settings.activeTab === 'agent'" class="mx-auto max-w-4xl">
+      <SettingsAgentAccess />
     </div>
 
     <!-- KEYMAP TAB: TablePlus-style centered group cards with pill shortcut badges -->

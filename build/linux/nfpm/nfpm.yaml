@@ -19,6 +19,8 @@ release: "1"
 contents:
   - src: "./bin/biebie-kube"
     dst: "/usr/local/bin/biebie-kube"
+  - src: "./bin/biebie-kube-mcp"
+    dst: "/usr/local/bin/biebie-kube-mcp"
   - src: "./build/appicon.png"
     dst: "/usr/share/icons/hicolor/128x128/apps/biebie-kube.png"
   - src: "./build/linux/biebie-kube.desktop"

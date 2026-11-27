@@ -42,6 +42,13 @@ tasks:
         msg: "garble is required for obfuscated builds. Install it with: go install mvdan.cc/garble@v0.16.0 (requires Go 1.24+). See https://github.com/burrowers/garble/releases for version/toolchain compatibility."
     cmds:
       - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o "{{.OUTPUT}}"'
+      - task: common:build:mcp-helper
+        vars:
+          DEV:
+            ref: .DEV
+          HELPER_GOOS: darwin
+          HELPER_GOARCH: '{{.ARCH | default ARCH}}'
+          HELPER_OUTPUT: '{{.BIN_DIR}}/biebie-kube-mcp{{if ne .OUTPUT .DEFAULT_OUTPUT}}-{{.ARCH | default ARCH}}{{end}}'
       - task: bundle:dev
         vars:
           DEV:
@@ -80,6 +87,13 @@ tasks:
         platforms: [linux, darwin]
       - mkdir -p {{.BIN_DIR}}
       - mv "bin/{{.APP_NAME}}-darwin-{{.DOCKER_ARCH}}" "{{.OUTPUT}}"
+      - task: common:build:mcp-helper
+        vars:
+          DEV:
+            ref: .DEV
+          HELPER_GOOS: darwin
+          HELPER_GOARCH: '{{.DOCKER_ARCH}}'
+          HELPER_OUTPUT: '{{.BIN_DIR}}/biebie-kube-mcp{{if ne .OUTPUT .DEFAULT_OUTPUT}}-{{.DOCKER_ARCH}}{{end}}'
     vars:
       DOCKER_ARCH: '{{if eq .ARCH "arm64"}}arm64{{else if eq .ARCH "amd64"}}amd64{{else}}arm64{{end}}'
       DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}'
@@ -109,6 +123,8 @@ tasks:
     cmds:
       - lipo -create -output "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}-amd64" "{{.BIN_DIR}}/{{.APP_NAME}}-arm64"
       - rm "{{.BIN_DIR}}/{{.APP_NAME}}-amd64" "{{.BIN_DIR}}/{{.APP_NAME}}-arm64"
+      - lipo -create -output "{{.BIN_DIR}}/biebie-kube-mcp" "{{.BIN_DIR}}/biebie-kube-mcp-amd64" "{{.BIN_DIR}}/biebie-kube-mcp-arm64"
+      - rm "{{.BIN_DIR}}/biebie-kube-mcp-amd64" "{{.BIN_DIR}}/biebie-kube-mcp-arm64"
 
   build:universal:lipo:go:
     summary: Creates universal binary using wails3 tool lipo (Linux/Windows)
@@ -116,6 +132,8 @@ tasks:
     cmds:
       - wails3 tool lipo -output "{{.BIN_DIR}}/{{.APP_NAME}}" -input "{{.BIN_DIR}}/{{.APP_NAME}}-amd64" -input "{{.BIN_DIR}}/{{.APP_NAME}}-arm64"
       - rm -f "{{.BIN_DIR}}/{{.APP_NAME}}-amd64" "{{.BIN_DIR}}/{{.APP_NAME}}-arm64"
+      - wails3 tool lipo -output "{{.BIN_DIR}}/biebie-kube-mcp" -input "{{.BIN_DIR}}/biebie-kube-mcp-amd64" -input "{{.BIN_DIR}}/biebie-kube-mcp-arm64"
+      - rm -f "{{.BIN_DIR}}/biebie-kube-mcp-amd64" "{{.BIN_DIR}}/biebie-kube-mcp-arm64"
 
   package:
     summary: Packages the application into a `.app` bundle
@@ -170,8 +188,7 @@ tasks:
           cp build/darwin/Assets.car "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
         fi
       - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
-      - task: common:build:mcp-helper
-      - cp "{{.BIN_DIR}}/biebie-kube-mcp" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS/" 2>/dev/null || true
+      - cp "{{.BIN_DIR}}/biebie-kube-mcp" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS/"
       - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents"
       - task: '{{if eq OS "darwin"}}codesign:adhoc{{else}}codesign:skip{{end}}'
 
@@ -203,6 +220,7 @@ tasks:
           DEV: "true"
       - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS"
       - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS"
+      - cp "{{.BIN_DIR}}/biebie-kube-mcp" "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/"
       - codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
       - '"{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/{{.APP_NAME}}"'
 

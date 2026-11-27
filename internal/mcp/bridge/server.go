@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"biebie-kube/internal/domain"
-	"biebie-kube/internal/mcp"
+	"biebie-kube/internal/mcp/contract"
 )
 
 const (
@@ -21,9 +21,17 @@ const (
 	writeTimeout    = 5 * time.Second
 )
 
+// Handler serves one authenticated tool call inside the desktop.
+//
+// The bridge takes an interface rather than the dispatcher itself because the
+// helper links this package, and the dispatcher links the Kubernetes client.
+type Handler interface {
+	Serve(ctx context.Context, token []byte, tool domain.McpTool, params json.RawMessage) contract.Response
+}
+
 // Server accepts helper connections and forwards to the MCP service.
 type Server struct {
-	svc      *mcp.Service
+	svc      Handler
 	endpoint Endpoint
 
 	mu       sync.Mutex
@@ -32,7 +40,7 @@ type Server struct {
 }
 
 // NewServer prepares a bridge for the desktop MCP service.
-func NewServer(svc *mcp.Service) (*Server, error) {
+func NewServer(svc Handler) (*Server, error) {
 	ep, err := DefaultEndpoint()
 	if err != nil {
 		return nil, err
@@ -97,32 +105,27 @@ func (s *Server) acceptLoop(ln net.Listener) {
 func (s *Server) serve(conn net.Conn) {
 	defer conn.Close()
 	_ = conn.SetReadDeadline(time.Now().Add(readTimeout))
-	reader := bufio.NewReader(conn)
+	reader := bufio.NewReader(io.LimitReader(conn, maxMessageBytes+1))
 	payload, err := reader.ReadBytes('\n')
 	if err != nil {
-		return
-	}
-	if len(payload) > maxMessageBytes {
 		return
 	}
 
 	var wire wireRequest
 	if err := json.Unmarshal(payload, &wire); err != nil {
-		s.write(conn, mcp.Response{OK: false, Error: "invalid json", Code: "invalid_input"})
+		s.write(conn, contract.Response{Error: "invalid json", Code: contract.ErrInvalidInput})
 		return
 	}
 	token, err := base64.StdEncoding.DecodeString(wire.Token)
 	if err != nil {
-		s.write(conn, mcp.Response{OK: false, Error: "invalid token", Code: "unauthorized"})
+		s.write(conn, contract.Response{Error: "invalid token", Code: contract.ErrUnauthorized})
 		return
 	}
 
-	req := mcp.Request{Tool: domain.McpTool(wire.Tool), Params: wire.Params}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	resp := s.svc.Handle(ctx, token, req)
-	s.write(conn, resp)
+	s.write(conn, s.svc.Serve(ctx, token, domain.McpTool(wire.Tool), wire.Params))
 }
 
 type wireRequest struct {
@@ -131,7 +134,7 @@ type wireRequest struct {
 	Params json.RawMessage `json:"params"`
 }
 
-func (s *Server) write(conn net.Conn, resp mcp.Response) {
+func (s *Server) write(conn net.Conn, resp contract.Response) {
 	_ = conn.SetWriteDeadline(time.Now().Add(writeTimeout))
 	body, err := json.Marshal(resp)
 	if err != nil {

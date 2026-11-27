@@ -132,6 +132,13 @@ export const api = {
   listMcpActivity: McpService.ListMcpActivity,
   revokeAllMcpGrants: McpService.RevokeAllMcpGrants,
   mcpClientConfig: McpService.McpClientConfig,
+  listMcpRemotePublications: list(McpService.ListMcpRemotePublications),
+  enableMcpRemotePublication: McpService.EnableMcpRemotePublication,
+  rotateMcpRemotePublication: McpService.RotateMcpRemotePublication,
+  revokeMcpRemotePublication: McpService.RevokeMcpRemotePublication,
+  mcpRemoteSettings: McpService.McpRemoteSettings,
+  setMcpRemoteSettings: McpService.SetMcpRemoteSettings,
+  mcpRemoteTransportOverview: McpService.McpRemoteTransportOverview,
 
   // Resource authoring. Every entry is a domain operation: there is
   // deliberately nothing here that takes an executable and arguments.

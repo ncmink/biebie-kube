@@ -36,6 +36,7 @@ import (
 	"biebie-kube/internal/mcp"
 	"biebie-kube/internal/mcp/bridge"
 	"biebie-kube/internal/mcp/grant"
+	"biebie-kube/internal/mcp/remote"
 	"biebie-kube/internal/policy"
 	"biebie-kube/internal/portforward"
 	"biebie-kube/internal/resources"
@@ -157,8 +158,8 @@ func NewCore() (*Core, error) {
 		core.forwards.StopCluster(clusterID)
 		core.terminals.CloseCluster(clusterID)
 		core.resources.Forget(clusterID)
-		if core.mcp != nil && core.mcp.Grants() != nil {
-			core.mcp.Grants().RevokeCluster(clusterID, "")
+		if core.mcp != nil {
+			core.mcp.RevokeCluster(clusterID, "")
 		}
 	})
 
@@ -208,7 +209,12 @@ func NewCore() (*Core, error) {
 
 	if mcpDir, err := store.McpDataDir(); err == nil {
 		if grantStore, err := grant.NewStore(mcpDir); err == nil {
-			core.mcp = mcp.NewService(core.clusters, clusters, core.resources, core.incident, grantStore)
+			remoteStore, err := remote.NewStore(mcpDir)
+			if err != nil {
+				remoteStore = nil
+			}
+			core.mcp = mcp.NewService(core.clusters, clusters, core.resources, core.incident, grantStore, remoteStore)
+			core.mcp.SetRemoteHTTP(st.Read().McpRemote)
 			if srv, err := bridge.NewServer(core.mcp); err == nil {
 				core.mcpBridge = srv
 			}
@@ -254,14 +260,18 @@ func (c *Core) Start(onLink func(string)) {
 	}
 	if c.mcp != nil {
 		c.mcp.SetEnabled(c.store.Read().McpEnabled)
+		c.mcp.SetRemoteHTTP(c.store.Read().McpRemote)
+		if c.store.Read().McpRemote.HttpEnabled {
+			_ = c.mcp.StartRemoteHTTP()
+		}
 	}
 }
 
 // Stop releases every session before the process exits, so no port forward or
 // exec stream is left holding a socket.
 func (c *Core) Stop() {
-	if c.mcp != nil && c.mcp.Grants() != nil {
-		c.mcp.Grants().Close()
+	if c.mcp != nil {
+		c.mcp.ShutdownGrants()
 	}
 	if c.mcpBridge != nil {
 		_ = c.mcpBridge.Close()

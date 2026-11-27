@@ -172,10 +172,11 @@ func (s *Store) Revoke(id string) bool {
 	return true
 }
 
-// RevokeCluster drops grants tied to a cluster or epoch.
-func (s *Store) RevokeCluster(clusterID, epoch string) {
+// RevokeCluster drops grants tied to a cluster or epoch and returns revoked ids.
+func (s *Store) RevokeCluster(clusterID, epoch string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var ids []string
 	for id, rec := range s.grants {
 		if rec.ClusterID != clusterID {
 			continue
@@ -185,7 +186,9 @@ func (s *Store) RevokeCluster(clusterID, epoch string) {
 		}
 		delete(s.grants, id)
 		s.removeToken(id)
+		ids = append(ids, id)
 	}
+	return ids
 }
 
 // Close removes all grants and token files.
@@ -249,6 +252,17 @@ func (s *Store) Get(id string) (domain.McpGrant, bool) {
 		return domain.McpGrant{}, false
 	}
 	return s.toView(rec), true
+}
+
+// RecordByID returns the live grant record for internal dispatch (includes token).
+func (s *Store) RecordByID(id string) (*Record, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rec, ok := s.grants[id]
+	if !ok || !rec.Alive(time.Now().UTC()) {
+		return nil, false
+	}
+	return rec, true
 }
 
 func (s *Store) toView(rec *Record) domain.McpGrant {

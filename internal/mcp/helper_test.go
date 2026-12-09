@@ -1,11 +1,36 @@
 package mcp
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
+
+const (
+	testHelperProbeEnv    = "BIEBIE_TEST_HELPER_PROBE"
+	testHelperProbeOutput = "BIEBIE_TEST_HELPER_PROBE_OUT"
+)
+
+// TestMain lets the already-verified test binary act as a deterministic
+// biebie-kube-mcp subprocess fixture when invoked with --print-data-dir.
+// Reusing os.Executable() avoids writing new executables into t.TempDir()
+// (which stalls behind macOS syspolicyd/XProtect scans during parallel full-suite
+// test runs) and removes the Unix /bin/sh dependency on Windows.
+func TestMain(m *testing.M) {
+	if mode := os.Getenv(testHelperProbeEnv); mode != "" && len(os.Args) == 2 && os.Args[1] == "--print-data-dir" {
+		switch mode {
+		case "print":
+			fmt.Fprintln(os.Stdout, os.Getenv(testHelperProbeOutput))
+			os.Exit(0)
+		case "outdated":
+			os.Exit(2)
+		default:
+			os.Exit(1)
+		}
+	}
+	os.Exit(m.Run())
+}
 
 func TestHelperCandidatesPackagedBundleStaysInside(t *testing.T) {
 	exe := "/Applications/BiebieKube.app/Contents/MacOS/biebie-kube"
@@ -31,34 +56,33 @@ func TestHelperCandidatesPlainInstallDir(t *testing.T) {
 	}
 }
 
-func fakeHelper(t *testing.T, script string) string {
+func fakeHelper(t *testing.T, mode, output string) string {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script helper")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
 	}
-	path := filepath.Join(t.TempDir(), "biebie-kube-mcp")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	t.Setenv(testHelperProbeEnv, mode)
+	t.Setenv(testHelperProbeOutput, output)
+	return exe
 }
 
 func TestProbeHelperMatchingDataDir(t *testing.T) {
-	path := fakeHelper(t, `echo /data/biebie-kube/mcp`)
+	path := fakeHelper(t, "print", "/data/biebie-kube/mcp")
 	if problem := runProbe(path, "/data/biebie-kube/mcp"); problem != "" {
 		t.Fatalf("problem = %q, want none", problem)
 	}
 }
 
 func TestProbeHelperChannelMismatch(t *testing.T) {
-	path := fakeHelper(t, `echo /data/biebie-kube-dev/mcp`)
+	path := fakeHelper(t, "print", "/data/biebie-kube-dev/mcp")
 	if problem := runProbe(path, "/data/biebie-kube/mcp"); problem == "" {
 		t.Fatal("a dev helper paired with a release desktop must be reported")
 	}
 }
 
 func TestProbeHelperWithoutFlagIsOutdated(t *testing.T) {
-	path := fakeHelper(t, `exit 2`)
+	path := fakeHelper(t, "outdated", "")
 	if problem := runProbe(path, "/data/biebie-kube/mcp"); problem == "" {
 		t.Fatal("a helper that rejects --print-data-dir must be reported")
 	}

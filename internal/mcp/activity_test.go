@@ -20,7 +20,7 @@ func TestActivityExposesTransportAndPublicationMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := NewService(nil, nil, nil, nil, grants, remoteStore)
+	svc := NewService(nil, nil, nil, nil, nil, nil, nil, grants, remoteStore)
 	svc.SetEnabled(true)
 
 	view, localToken, err := grants.Create(domain.McpGrantInput{

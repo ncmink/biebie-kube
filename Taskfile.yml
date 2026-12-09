@@ -9,6 +9,15 @@ vars:
   # by `wails3 build GOOS=...` (or the GOOS env var) for cross-compilation. The
   # tasks below dispatch to the matching platform Taskfile via this variable.
   GOOS: '{{.GOOS | default OS}}'
+  # Build provenance reported by MCP get_grant_capabilities. The platform build
+  # tasks pass -buildvcs=false, so the commit is stamped with -X instead. Both
+  # stay empty (reported as "unknown") when git or the repository is absent;
+  # BUILD_MODIFIED counts untracked files, as Go's own vcs.modified does.
+  BUILD_REVISION:
+    sh: 'git rev-parse --verify HEAD 2>/dev/null || true'
+  BUILD_MODIFIED:
+    sh: 'if git rev-parse --verify HEAD >/dev/null 2>&1; then if [ -z "$(git status --porcelain 2>/dev/null)" ]; then echo false; else echo true; fi; fi'
+  BUILD_METADATA_LDFLAGS: '-X main.buildRevision={{.BUILD_REVISION}} -X main.buildModified={{.BUILD_MODIFIED}}'
 
 includes:
   common: ./build/Taskfile.yml

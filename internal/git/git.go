@@ -136,6 +136,20 @@ func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 // runWithin is run with a bound of its own, for callers whose question is
 // worth less waiting than a clone is.
 func runWithin(ctx context.Context, limit time.Duration, dir string, args ...string) ([]byte, error) {
+	return execute(ctx, limit, dir, environment(), args)
+}
+
+// runOffline is run for a mirror that must not be refreshed. The mirror is a
+// partial clone, and git otherwise fetches a missing commit or blob from the
+// promisor remote on demand. GIT_NO_LAZY_FETCH stops that on git versions that
+// know it; refusing every transport stops it, and any `git fetch` git spawns
+// for it, on versions that do not.
+func runOffline(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	env := append(environment(), "GIT_NO_LAZY_FETCH=1")
+	return execute(ctx, Timeout, dir, env, append([]string{"-c", "protocol.allow=never"}, args...))
+}
+
+func execute(ctx context.Context, limit time.Duration, dir string, env, args []string) ([]byte, error) {
 	binary, err := Look()
 	if err != nil {
 		return nil, err
@@ -146,7 +160,7 @@ func runWithin(ctx context.Context, limit time.Duration, dir string, args ...str
 
 	command := exec.CommandContext(ctx, binary, args...)
 	command.Dir = dir
-	command.Env = environment()
+	command.Env = env
 
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout

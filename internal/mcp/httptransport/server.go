@@ -16,6 +16,7 @@ import (
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"biebie-kube/internal/domain"
+	"biebie-kube/internal/mcp/tools"
 )
 
 // Server is the loopback Streamable HTTP MCP listener.
@@ -113,6 +114,11 @@ func (s *Server) Stop() {
 	s.problem = ""
 }
 
+// Handler returns the HTTP handler with full auth and loopback security middleware.
+func (s *Server) Handler() http.Handler {
+	return s.buildHandler()
+}
+
 func (s *Server) buildHandler() http.Handler {
 	stream := sdkmcp.NewStreamableHTTPHandler(
 		s.newSDKServer,
@@ -156,44 +162,8 @@ func (s *Server) newSDKServer(req *http.Request) *sdkmcp.Server {
 }
 
 func registerTools(server *sdkmcp.Server, gateway Gateway, secret []byte) {
-	sdkmcp.AddTool(server, &sdkmcp.Tool{
-		Name:        string(domain.McpToolListSharedClusters),
-		Description: "List clusters and namespaces covered by this grant",
-	}, func(ctx context.Context, _ *sdkmcp.CallToolRequest, _ struct{}) (*sdkmcp.CallToolResult, any, error) {
-		return callTool(ctx, gateway, secret, domain.McpToolListSharedClusters, nil)
-	})
-
-	type listArgs struct {
-		ClusterID string `json:"clusterId" jsonschema:"required"`
-		Kind      string `json:"kind" jsonschema:"required"`
-		Namespace string `json:"namespace" jsonschema:"required"`
-		Cursor    string `json:"cursor,omitempty"`
-	}
-	sdkmcp.AddTool(server, &sdkmcp.Tool{
-		Name:        string(domain.McpToolListResources),
-		Description: "List safe resource summaries for one namespace page",
-	}, func(ctx context.Context, _ *sdkmcp.CallToolRequest, args listArgs) (*sdkmcp.CallToolResult, any, error) {
-		return callTool(ctx, gateway, secret, domain.McpToolListResources, args)
-	})
-
-	type refArgs struct {
-		ClusterID   string `json:"clusterId" jsonschema:"required"`
-		Kind        string `json:"kind" jsonschema:"required"`
-		Namespace   string `json:"namespace" jsonschema:"required"`
-		Name        string `json:"name" jsonschema:"required"`
-		ExpectedUID string `json:"expectedUid,omitempty"`
-	}
-	sdkmcp.AddTool(server, &sdkmcp.Tool{
-		Name:        string(domain.McpToolGetResourceSummary),
-		Description: "Fetch one safe resource summary",
-	}, func(ctx context.Context, _ *sdkmcp.CallToolRequest, args refArgs) (*sdkmcp.CallToolResult, any, error) {
-		return callTool(ctx, gateway, secret, domain.McpToolGetResourceSummary, args)
-	})
-	sdkmcp.AddTool(server, &sdkmcp.Tool{
-		Name:        string(domain.McpToolExplainResource),
-		Description: "Explain Why for one resource using safe projections",
-	}, func(ctx context.Context, _ *sdkmcp.CallToolRequest, args refArgs) (*sdkmcp.CallToolResult, any, error) {
-		return callTool(ctx, gateway, secret, domain.McpToolExplainResource, args)
+	tools.Register(server, func(ctx context.Context, tool domain.McpTool, params any) (*sdkmcp.CallToolResult, any, error) {
+		return callTool(ctx, gateway, secret, tool, params)
 	})
 }
 

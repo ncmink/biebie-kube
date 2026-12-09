@@ -132,6 +132,11 @@ func (s *Service) nodeUsage(ctx context.Context, clusterID string) map[string]co
 	return out
 }
 
+// NodeReady reports whether the Ready condition is True.
+func NodeReady(node corev1.Node) bool {
+	return nodeReady(node)
+}
+
 func nodeReady(node corev1.Node) bool {
 	for _, condition := range node.Status.Conditions {
 		if condition.Type == corev1.NodeReady {

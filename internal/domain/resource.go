@@ -325,9 +325,9 @@ type ContainerInfo struct {
 	State        string `json:"state"`
 	RestartCount int32  `json:"restartCount"`
 
-	// LastTerminationReason and LastExitCode come from the previous container
-	// instance. They matter after a restart when the current state is Running
-	// but the last exit explains why the pod is unhealthy.
+	// LastTerminationReason and LastExitCode describe the current terminated
+	// state when present, otherwise the previous container instance. They
+	// preserve termination evidence both before and after a restart.
 	LastTerminationReason string `json:"lastTerminationReason,omitempty"`
 	LastExitCode          int32  `json:"lastExitCode,omitempty"`
 

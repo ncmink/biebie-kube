@@ -72,6 +72,11 @@ func NewService(clusters *cluster.Manager, argo *argocd.Service, cache *git.Cach
 // and can be asked for freely; this costs a clone the first time a repository
 // is seen, so it happens when somebody asks for it and not before.
 func (s *Service) Compare(ctx context.Context, clusterID string, ref domain.ResourceRef) (domain.SourceState, error) {
+	return s.CompareWithOptions(ctx, clusterID, ref, CompareOptions{})
+}
+
+// CompareWithOptions is like Compare with MCP-specific search and enrichment bounds.
+func (s *Service) CompareWithOptions(ctx context.Context, clusterID string, ref domain.ResourceRef, opts CompareOptions) (domain.SourceState, error) {
 	out := domain.SourceState{
 		Ref:    ref,
 		Search: domain.ManifestSearch{Ref: ref, Certainty: domain.ManifestUnknown},
@@ -118,8 +123,10 @@ func (s *Service) Compare(ctx context.Context, clusterID string, ref domain.Reso
 
 	var found []domain.ManifestLocation
 	var refused refusal
+	pinned := true
+	searched := 0
 	for _, source := range trees {
-		result, err := s.search(ctx, source, live.identity)
+		result, err := s.searchWithOptions(ctx, source, live.identity, opts)
 		if err != nil {
 			// A repository that cannot be read is an answer rather than an
 			// error: the drawer keeps everything ownership established and
@@ -132,15 +139,18 @@ func (s *Service) Compare(ctx context.Context, clusterID string, ref domain.Reso
 		if out.Search.Commit == "" {
 			out.Search.Commit = result.commit
 		}
+		searched++
+		pinned = pinned && result.pinned
 		out.Search.Scanned += result.scanned
 		out.Search.Truncated = out.Search.Truncated || result.truncated
 		found = append(found, result.locations...)
 	}
+	out.Search.RevisionPinned = searched > 0 && pinned
 
 	out.Search = describeSearch(out.Search, found, refused)
 	out.Comparison = compareAgainst(out.Search, live, refused)
 	if live != nil && out.Comparison.State != domain.ComparisonUnavailable &&
-		hasReplicaDifference(out.Comparison.Differences) {
+		hasReplicaDifference(out.Comparison.Differences) && !opts.SkipHPAEnrichment {
 		out.Comparison = enrich(out.Comparison, s.gather(ctx, clusterID, ownership, live))
 	}
 	return out, nil
@@ -312,14 +322,15 @@ func plural(count int, one, many string) string {
 
 // result is one repository's contribution to a search.
 type result struct {
-	commit    string
-	locations []domain.ManifestLocation
-	scanned   int
-	truncated bool
+	commit     string
+	pinned     bool
+	locations  []domain.ManifestLocation
+	scanned    int
+	truncated  bool
+	unreadable int
 }
 
-// search reads one source's directory and matches what is in it.
-func (s *Service) search(ctx context.Context, source domain.GitSource, want identity) (result, error) {
+func (s *Service) searchWithOptions(ctx context.Context, source domain.GitSource, want identity, opts CompareOptions) (result, error) {
 	// Every one of these three came off an object in the cluster, and none of
 	// them reaches git without being checked first.
 	remote, err := git.ParseRemote(source.RepoURL)
@@ -335,7 +346,12 @@ func (s *Service) search(ctx context.Context, source domain.GitSource, want iden
 		return result{}, err
 	}
 
-	tree, err := s.cache.Open(ctx, remote, revision)
+	var tree *git.Tree
+	if opts.CacheOnly {
+		tree, err = s.cache.OpenCached(ctx, remote, revision)
+	} else {
+		tree, err = s.cache.Open(ctx, remote, revision)
+	}
 	if err != nil {
 		return result{}, err
 	}
@@ -345,7 +361,14 @@ func (s *Service) search(ctx context.Context, source domain.GitSource, want iden
 	}
 
 	out := scan(ctx, tree, source, entries, want)
+	if opts.CacheOnly && out.unreadable > 0 {
+		// An offline mirror that lacks a file's contents cannot say whether
+		// that file declares this object, so neither "found one" nor "found
+		// none" is an answer it is entitled to give.
+		return result{}, git.ErrMirrorIncomplete
+	}
 	out.commit = tree.Commit()
+	out.pinned = revisionPinned(revision.String(), out.commit)
 	return out, nil
 }
 
@@ -375,6 +398,7 @@ func scan(ctx context.Context, tree reader, source domain.GitSource, entries []g
 		content, err := tree.Read(ctx, entry.Path)
 		if err != nil {
 			// One unreadable file is not a reason to abandon the directory.
+			out.unreadable++
 			continue
 		}
 		for _, found := range documents(content, want) {

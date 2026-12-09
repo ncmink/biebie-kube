@@ -522,7 +522,13 @@ Decisions to confirm **before** implementation:
 - **Import.** Rows for one file are a leaf plus its CA chain, not copies. Output without a hostname (kubeadm, non-kubelet openssl, config snippets) returns `nodeRequired` until a node is chosen; a shell prompt host is accepted only if it is a cluster node. Names are resolved to the real node name, and nodes carry a `displayName` (shortest unique) so each node is shown once.
 - **Boundaries.** Only `get`/`list` on the API plus `get services/proxy` on the configured Prometheus service; no SSH, DaemonSet, `nodes/proxy`, CSR approval, renewal or rotation. Covered by `TestAcceptanceReadOnly`.
 
-## 16. References
+## 16. MCP exposure (`get_certificate_health`, OI-05)
+
+**ไทย:** MCP ไม่เปิด `CertHealthReport` ดิบ — ใช้ engine เดียวกับ Desktop แล้วฉายผ่าน `export.CertHealthFromReport` โดยต้องมี `cert.health.read` + `cluster_scoped_inventory` + tool ใน grant; `cert.health` แบบ evidence-only ใช้ Explain อย่างเดียว ไม่เรียก tool นี้; ชื่อ node / ตัวกรอง `nodeName` ต้องมี `nodes.nodes` ก่อน
+
+**English:** The MCP tool calls the same read-only collector as the UI (`certhealth.Service.Report`) and exports only allowlisted fields. Permission **`cert.health.read`** is separate from evidence-only **`cert.health`**; node names and `nodeName` filtering require **`nodes.nodes`**. Collection boundaries in §15 (no SSH, no CSR mutation, no imports triggered by MCP) are unchanged.
+
+## 17. References
 
 - Product direction: [product-strategy.md](product-strategy.md) (read-only by default)
 - Incident patterns: [incident-workspace-spec-updated.md](incident-workspace-spec-updated.md)

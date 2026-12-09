@@ -11,6 +11,11 @@ APP_DIR="${APP_NAME}.AppDir"
 # Create AppDir structure
 mkdir -p "${APP_DIR}/usr/bin"
 cp -r "${APP_BINARY}" "${APP_DIR}/usr/bin/"
+# MCP stdio helper must ship beside the desktop binary (Agent Access local transport).
+if [[ -n "${HELPER_BINARY:-}" ]]; then
+  cp "${HELPER_BINARY}" "${APP_DIR}/usr/bin/biebie-kube-mcp"
+  chmod +x "${APP_DIR}/usr/bin/biebie-kube-mcp"
+fi
 cp "${ICON_PATH}" "${APP_DIR}/"
 cp "${DESKTOP_FILE}" "${APP_DIR}/"
 

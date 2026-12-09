@@ -26,14 +26,159 @@ func PermissionForKind(kind domain.Kind) (domain.McpResourcePermissionID, bool) 
 		return domain.PermJobs, true
 	case domain.KindCronJob:
 		return domain.PermCronJobs, true
+	case domain.KindConfigMap:
+		return domain.PermConfigMaps, true
+	case domain.KindHorizontalPodAutoscaler:
+		return domain.PermHPA, true
+	case domain.KindPodDisruptionBudget:
+		return domain.PermPDB, true
 	case domain.KindService:
 		return domain.PermSvc, true
+	case domain.KindIngress:
+		return domain.PermIngresses, true
+	case domain.KindEndpointSlice:
+		return domain.PermEndpointSlices, true
+	case domain.KindNetworkPolicy:
+		return domain.PermNetworkPolicies, true
 	case domain.KindPersistentVolumeClaim:
 		return domain.PermPVC, true
+	case domain.KindPersistentVolume:
+		return domain.PermPersistentVolumes, true
+	case domain.KindStorageClass:
+		return domain.PermStorageClasses, true
 	case domain.KindNode:
 		return domain.PermNodes, true
+	case domain.KindNamespace:
+		return domain.PermNamespaces, true
+	case domain.KindEvent:
+		return domain.PermEventsRead, true
 	default:
 		return "", false
+	}
+}
+
+// AuthorizeEventsRead gates list_resources(kind=events) and get_resource_events.
+// Evidence-only observability.events never satisfies this check.
+func AuthorizeEventsRead(rec *grant.Record) error {
+	if rec.ContractVersion != domain.McpGrantContractVersion {
+		return fmt.Errorf("grant contract %q is no longer valid; create a new grant", rec.ContractVersion)
+	}
+	if !rec.HasPermission(domain.PermEventsRead) {
+		return fmt.Errorf("direct event read permission %q not granted", domain.PermEventsRead)
+	}
+	def, ok := permissions.ImplementedSet()[domain.PermEventsRead]
+	if !ok || def.EvidenceOnly {
+		return fmt.Errorf("permission %q is not implemented", domain.PermEventsRead)
+	}
+	return nil
+}
+
+// AuthorizeNodeCapacity gates get_node_capacity cluster-wide accounting.
+func AuthorizeNodeCapacity(rec *grant.Record) error {
+	if rec.ContractVersion != domain.McpGrantContractVersion {
+		return fmt.Errorf("grant contract %q is no longer valid; create a new grant", rec.ContractVersion)
+	}
+	for _, id := range []domain.McpResourcePermissionID{
+		domain.PermNodeCapacity, domain.PermNodes,
+	} {
+		if !rec.HasPermission(id) {
+			return fmt.Errorf("resource permission %q not granted", id)
+		}
+		def, ok := permissions.ImplementedSet()[id]
+		if !ok || def.EvidenceOnly {
+			return fmt.Errorf("permission %q is not implemented", id)
+		}
+	}
+	if !rec.ClusterScopedReads() {
+		return fmt.Errorf("cluster-scoped reads not granted")
+	}
+	return nil
+}
+
+// AuthorizeGitOpsStatus gates get_gitops_status.
+func AuthorizeGitOpsStatus(rec *grant.Record) error {
+	if rec.ContractVersion != domain.McpGrantContractVersion {
+		return fmt.Errorf("grant contract %q is no longer valid; create a new grant", rec.ContractVersion)
+	}
+	if !rec.HasPermission(domain.PermGitOpsArgoCD) {
+		return fmt.Errorf("gitops status permission %q not granted", domain.PermGitOpsArgoCD)
+	}
+	def, ok := permissions.ImplementedSet()[domain.PermGitOpsArgoCD]
+	if !ok || def.EvidenceOnly {
+		return fmt.Errorf("permission %q is not implemented", domain.PermGitOpsArgoCD)
+	}
+	return nil
+}
+
+// AuthorizeGitOpsDrift gates get_gitops_drift.
+func AuthorizeGitOpsDrift(rec *grant.Record) error {
+	if rec.ContractVersion != domain.McpGrantContractVersion {
+		return fmt.Errorf("grant contract %q is no longer valid; create a new grant", rec.ContractVersion)
+	}
+	if !rec.HasPermission(domain.PermGitOpsDrift) {
+		return fmt.Errorf("gitops drift permission %q not granted", domain.PermGitOpsDrift)
+	}
+	def, ok := permissions.ImplementedSet()[domain.PermGitOpsDrift]
+	if !ok || def.EvidenceOnly {
+		return fmt.Errorf("permission %q is not implemented", domain.PermGitOpsDrift)
+	}
+	return nil
+}
+
+// AuthorizeGitOpsDriftSubject refuses drift on kinds that cannot be compared safely.
+func AuthorizeGitOpsDriftSubject(kind domain.Kind) error {
+	switch kind {
+	case domain.KindSecret, domain.KindConfigMap:
+		return fmt.Errorf("drift comparison is not available for %q", kind)
+	default:
+		return nil
+	}
+}
+
+// AuthorizeCertHealthRead gates get_certificate_health. Evidence-only
+// cert.health never satisfies this check.
+func AuthorizeCertHealthRead(rec *grant.Record) error {
+	if rec.ContractVersion != domain.McpGrantContractVersion {
+		return fmt.Errorf("grant contract %q is no longer valid; create a new grant", rec.ContractVersion)
+	}
+	if !rec.HasPermission(domain.PermCertHealthRead) {
+		return fmt.Errorf("certificate health report permission %q not granted", domain.PermCertHealthRead)
+	}
+	def, ok := permissions.ImplementedSet()[domain.PermCertHealthRead]
+	if !ok || def.EvidenceOnly {
+		return fmt.Errorf("permission %q is not implemented", domain.PermCertHealthRead)
+	}
+	if !rec.ClusterScopedReads() {
+		return fmt.Errorf("cluster-scoped reads not granted")
+	}
+	return nil
+}
+
+// AuthorizeMetrics gates get_resource_metrics.
+func AuthorizeMetrics(rec *grant.Record) error {
+	if rec.ContractVersion != domain.McpGrantContractVersion {
+		return fmt.Errorf("grant contract %q is no longer valid; create a new grant", rec.ContractVersion)
+	}
+	if !rec.HasPermission(domain.PermMetrics) {
+		return fmt.Errorf("metrics permission %q not granted", domain.PermMetrics)
+	}
+	def, ok := permissions.ImplementedSet()[domain.PermMetrics]
+	if !ok || def.EvidenceOnly {
+		return fmt.Errorf("permission %q is not implemented", domain.PermMetrics)
+	}
+	return nil
+}
+
+// IsClusterScopedInventoryKind reports whether kind is a cluster-wide
+// infrastructure resource that rejects a namespace parameter and requires
+// cluster_scoped_inventory. KindNamespace is intentionally excluded because
+// Namespace access follows explicit namespace-isolation rules.
+func IsClusterScopedInventoryKind(kind domain.Kind) bool {
+	switch kind {
+	case domain.KindNode, domain.KindPersistentVolume, domain.KindStorageClass:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -53,7 +198,7 @@ func AuthorizeKind(rec *grant.Record, kind domain.Kind) error {
 		return fmt.Errorf("resource permission %q not granted", permID)
 	}
 	def, ok := permissions.ImplementedSet()[permID]
-	if !ok {
+	if !ok || def.EvidenceOnly {
 		return fmt.Errorf("permission %q is not implemented", permID)
 	}
 	if def.ClusterScoped && !rec.ClusterScopedReads() {
@@ -65,13 +210,13 @@ func AuthorizeKind(rec *grant.Record, kind domain.Kind) error {
 	return nil
 }
 
-// AuthorizeExplain applies explain rules including node cluster scope.
+// AuthorizeExplain applies explain rules including cluster-scoped kinds.
 func AuthorizeExplain(rec *grant.Record, kind domain.Kind) error {
 	if err := AuthorizeKind(rec, kind); err != nil {
 		return err
 	}
-	if kind == domain.KindNode && !rec.ClusterScopedReads() {
-		return fmt.Errorf("node explain requires cluster-scoped inventory")
+	if IsClusterScopedInventoryKind(kind) && !rec.ClusterScopedReads() {
+		return fmt.Errorf("%s explain requires cluster-scoped inventory", kind)
 	}
 	return nil
 }

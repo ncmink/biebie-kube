@@ -14,7 +14,7 @@ Status: **approved — P2-7a–7d implemented in Biebie Kube** (Tobiro / `biebie
 | Credential storage | SHA-256 digest at rest; `crypto/rand` ≥256 bits; `rmcp_` prefix |
 | Tobiro | **Manual setup guide only** — no deeplink/IPC in this slice |
 | Forbidden | Embedded cloudflared, Biebie relay, `biebie-protocol` v3, K8s mutations |
-| Transport binding | Grant token → bridge/stdio only; remote bearer → HTTP only |
+| Transport binding | Grant token → bridge/stdio only; remote bearer → HTTP only; **Remote-only grants mint no local `.token` file (`OI-00`)** |
 
 ## Goals
 

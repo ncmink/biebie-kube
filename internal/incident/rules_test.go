@@ -84,6 +84,44 @@ func TestOOMKilledFindingAfterRestart(t *testing.T) {
 	}
 }
 
+func TestElevatedRestartHistoryDoesNotClaimActiveCrashLoop(t *testing.T) {
+	findings := podRules(EvidenceBundle{Pod: &domain.PodDetail{
+		Status: "Running",
+		Containers: []domain.ContainerInfo{{
+			Name: "api", Ready: true, State: "Running", RestartCount: 4096,
+		}},
+	}})
+	if len(findings) != 1 || findings[0].RuleID != "pod.elevated_restart_history" {
+		t.Fatalf("findings = %+v", findings)
+	}
+	if findings[0].Severity != domain.SeverityWarning {
+		t.Fatalf("severity = %q", findings[0].Severity)
+	}
+}
+
+func TestLastTerminationCategoriesRemainStructured(t *testing.T) {
+	for _, tc := range []struct {
+		name, reason, rule string
+		exit               int32
+	}{
+		{"completed", "Completed", "pod.completed_termination", 0},
+		{"nonzero", "Error", "pod.nonzero_exit", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			findings := podRules(EvidenceBundle{Pod: &domain.PodDetail{
+				Status: "Running",
+				Containers: []domain.ContainerInfo{{
+					Name: "api", Ready: true, State: "Running",
+					LastTerminationReason: tc.reason, LastExitCode: tc.exit,
+				}},
+			}})
+			if len(findings) != 1 || findings[0].RuleID != tc.rule {
+				t.Fatalf("findings = %+v", findings)
+			}
+		})
+	}
+}
+
 func TestSucceededPodProducesNoFinding(t *testing.T) {
 	bundle := EvidenceBundle{
 		Pod: &domain.PodDetail{Status: "Succeeded", Health: domain.HealthHealthy},

@@ -88,10 +88,8 @@ func (s *Service) AuthorizeHTTPBearer(token string) (publicationID string, expir
 	if err != nil {
 		return "", 0, nil, err
 	}
-	if s.grants != nil {
-		if _, gerr := s.grants.Authorize(secret); gerr == nil {
-			return "", 0, nil, errors.New("credential not valid for remote transport")
-		}
+	if s.grants != nil && s.grants.MatchesLocalToken(secret) {
+		return "", 0, nil, errors.New("credential not valid for remote transport")
 	}
 	rec, pubID, err := s.AuthorizeRemote(secret)
 	if err != nil {
@@ -157,16 +155,19 @@ func (s *Service) dispatch(ctx context.Context, rec *grant.Record, req Request, 
 		}
 		return fail(contract.ErrStaleEpoch, "cluster session changed")
 	}
-	if !rec.AllowsTool(req.Tool) {
+	if !toolAllowed(rec, req.Tool) {
 		return fail(contract.ErrForbiddenScope, "tool not granted")
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	if !s.limits.Acquire(rec.ID, deadline) {
+	if !s.limits.Acquire(rec.ID, time.Now().Add(acquireTimeout)) {
 		return fail(contract.ErrBusy, "too many concurrent MCP requests")
 	}
 	defer s.limits.Release(rec.ID)
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
 
 	switch req.Tool {
+	case domain.McpToolGetGrantCapabilities:
+		resp = s.grantCapabilities(rec)
 	case domain.McpToolListSharedClusters:
 		resp = s.listSharedClusters(rec)
 	case domain.McpToolListResources:
@@ -178,15 +179,41 @@ func (s *Service) dispatch(ctx context.Context, rec *grant.Record, req Request, 
 	case domain.McpToolExplainResource:
 		auditNS, auditKind = auditFieldsFromRef(req.Params)
 		resp = s.explain(ctx, rec, req.Params)
+	case domain.McpToolGetRelatedResources:
+		auditNS, auditKind = auditFieldsFromRef(req.Params)
+		resp = s.getRelatedResources(ctx, rec, req.Params)
+	case domain.McpToolGetResourceEvents:
+		auditNS, auditKind = auditFieldsFromRef(req.Params)
+		resp = s.getResourceEvents(ctx, rec, req.Params)
+	case domain.McpToolGetResourceMetrics:
+		auditNS, auditKind = auditFieldsFromMetrics(req.Params)
+		resp = s.getResourceMetrics(ctx, rec, req.Params)
+	case domain.McpToolGetClusterSummary:
+		resp = s.getClusterSummary(ctx, rec, req.Params)
+	case domain.McpToolGetNodeCapacity:
+		resp = s.getNodeCapacity(ctx, rec, req.Params)
+	case domain.McpToolGetCertificateHealth:
+		resp = s.getCertificateHealth(ctx, rec, req.Params)
+	case domain.McpToolGetGitopsStatus:
+		resp = s.getGitopsStatus(ctx, rec, req.Params)
+	case domain.McpToolGetGitopsDrift:
+		resp = s.getGitopsDrift(ctx, rec, req.Params)
 	default:
 		resp = fail(contract.ErrUnknownTool, "unknown tool")
 	}
-	if resp.OK && s.clusters.SessionEpoch(rec.ClusterID) != rec.SessionEpoch {
+	if s.clusters.SessionEpoch(rec.ClusterID) != rec.SessionEpoch {
 		s.grants.Revoke(rec.ID)
 		if s.remote != nil {
 			s.remote.RevokeForGrant(rec.ID)
 		}
 		resp = fail(contract.ErrStaleEpoch, "cluster session changed")
+	}
+	// A grant revoked or expired while the call ran gets nothing back that
+	// was collected under it.
+	if resp.OK {
+		if _, live := s.grants.RecordByID(rec.ID); !live {
+			resp = fail(contract.ErrGrantRevoked, "grant ended during the request")
+		}
 	}
 	return resp
 }

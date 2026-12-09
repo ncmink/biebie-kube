@@ -32,19 +32,20 @@ function envKind(raw: string): EnvironmentKind {
 
 function connectionBadgeText(row: AgentAccessRow): string {
   if (row.connectionKind === 'dual') return 'Local + Remote'
-  if (row.connectionKind === 'remote') return 'Remote HTTP'
-  return 'Local stdio'
+  if (row.connectionKind === 'remote') return 'Remote'
+  if (row.connectionKind === 'none') return 'No credentials'
+  return 'Local'
 }
 
 function statusDotClass(row: AgentAccessRow): string {
   if (row.status === 'unresolved' || row.status === 'expired') return 'bg-bad'
-  if (row.status === 'expiring') return 'bg-warn'
+  if (row.status === 'expiring' || row.status === 'no_credentials') return 'bg-warn'
   return 'bg-ok'
 }
 
 function statusTextClass(row: AgentAccessRow): string {
   if (row.status === 'unresolved' || row.status === 'expired') return 'text-bad'
-  if (row.status === 'expiring') return 'text-warn'
+  if (row.status === 'expiring' || row.status === 'no_credentials') return 'text-warn'
   return 'text-ok'
 }
 </script>
@@ -129,7 +130,9 @@ function statusTextClass(row: AgentAccessRow): string {
                   :class="
                     row.connectionKind === 'local'
                       ? 'border-line-strong bg-surface-3 text-ink-muted'
-                      : 'border-brand/40 bg-brand/10 text-brand'
+                      : row.connectionKind === 'none'
+                        ? 'border-warn/40 bg-warn/10 text-warn'
+                        : 'border-brand/40 bg-brand/10 text-brand'
                   "
                 >
                   {{ connectionBadgeText(row) }}
@@ -187,13 +190,13 @@ function statusTextClass(row: AgentAccessRow): string {
                     Permissions
                   </button>
                   <button
-                    v-if="row.grant"
+                    v-if="row.grant && row.connectionKind !== 'none'"
                     type="button"
                     class="rounded-md border border-line px-2 py-1 text-[11px] text-ink-muted hover:border-line-strong hover:text-ink"
-                    :title="row.connectionKind === 'local' ? 'Copy local MCP client snippet' : 'Copy remote endpoint or local config'"
+                    :title="row.connectionKind === 'remote' ? 'Copy remote MCP endpoint URL' : row.connectionKind === 'local' ? 'Copy local MCP client snippet' : 'Copy setup snippet'"
                     @click="emit('copyConfig', row)"
                   >
-                    Copy setup
+                    {{ row.connectionKind === 'remote' ? 'Copy endpoint' : 'Copy setup' }}
                   </button>
                   <button
                     v-if="row.grant && row.remotePublications.length === 1"

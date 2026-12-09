@@ -15,12 +15,34 @@ func ContainerReason(reason string) string {
 		return "image_pull_backoff"
 	case strings.Contains(strings.ToLower(r), "containercreating"):
 		return "container_creating"
+	case strings.EqualFold(r, "PodInitializing"):
+		return "pod_initializing"
+	case strings.EqualFold(r, "CreateContainerConfigError"):
+		return "create_container_config_error"
+	case strings.EqualFold(r, "CreateContainerError"):
+		return "create_container_error"
+	case strings.EqualFold(r, "RunContainerError"):
+		return "run_container_error"
+	case strings.EqualFold(r, "InvalidImageName"):
+		return "invalid_image_name"
+	case strings.EqualFold(r, "ContainerStatusUnknown"):
+		return "container_status_unknown"
+	case strings.EqualFold(r, "Evicted"):
+		return "evicted"
+	case strings.EqualFold(r, "DeadlineExceeded"):
+		return "deadline_exceeded"
 	case strings.EqualFold(r, "Completed"):
 		return "completed"
 	case strings.EqualFold(r, "OOMKilled"):
 		return "oom_killed"
 	case strings.EqualFold(r, "Error"):
 		return "error"
+	case strings.EqualFold(r, "ContainerCannotRun"):
+		return "container_cannot_run"
+	case strings.EqualFold(r, "StartError"):
+		return "start_error"
+	case strings.EqualFold(r, "Unknown"):
+		return "unknown"
 	default:
 		return "other"
 	}

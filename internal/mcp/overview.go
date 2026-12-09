@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"errors"
 	"os"
 	"strings"
 
@@ -22,6 +23,9 @@ func (s *Service) Overview(helper HelperStatus) domain.McpOverview {
 	}
 	if s.grants != nil {
 		out.ActiveGrantCount = len(s.grants.List())
+		cleanup := s.grants.CleanupStatus()
+		out.CleanedStaleTokens = cleanup.RemovedCount
+		out.CleanupDeferredNote = cleanup.DeferredReason
 	}
 	if dir, err := store.McpDataDir(); err == nil {
 		if data, err := os.ReadFile(dir + "/endpoint.txt"); err == nil {
@@ -42,13 +46,17 @@ func fileExists(path string) bool {
 }
 
 // ClientConfig builds copy-ready helper configuration (no raw token).
-func (s *Service) ClientConfig(grantID, helperPath string) (domain.McpClientConfig, bool) {
+// Returns an error when grantID is missing or does not hold an active local bridge credential.
+func (s *Service) ClientConfig(grantID, helperPath string) (domain.McpClientConfig, error) {
 	if s.grants == nil {
-		return domain.McpClientConfig{}, false
+		return domain.McpClientConfig{}, errors.New("grant store is unavailable")
 	}
 	view, ok := s.grants.Get(grantID)
 	if !ok {
-		return domain.McpClientConfig{}, false
+		return domain.McpClientConfig{}, errors.New("grant not found")
+	}
+	if !view.HasLocalCredential {
+		return domain.McpClientConfig{}, errors.New("local stdio credential was not issued for this grant")
 	}
 	args := []string{"--grant", grantID}
 	cfg := domain.McpClientConfig{
@@ -65,7 +73,7 @@ func (s *Service) ClientConfig(grantID, helperPath string) (domain.McpClientConf
     }
   }
 }`
-	return cfg, true
+	return cfg, nil
 }
 
 func stringsTrim(s string) string { return strings.TrimSpace(s) }

@@ -63,7 +63,7 @@ tasks:
       - cmd: rm -f *.syso
         platforms: [linux, darwin]
     vars:
-      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X main.appVersion={{.APP_VERSION | default "0.1.0"}}"{{end}}'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l" -ldflags="{{.BUILD_METADATA_LDFLAGS}}"{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui{{if .APP_VERSION}} -X main.appVersion={{.APP_VERSION}}{{end}} {{.BUILD_METADATA_LDFLAGS}}"{{end}}'
     env:
       GOOS: windows
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
@@ -147,15 +147,20 @@ tasks:
       INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "user"}}'
 
   create:msix:package:
-    summary: Creates an MSIX package
+    summary: Creates an MSIX package including the MCP stdio helper beside the desktop binary
     deps:
       - task: build
     cmds:
+      # Stage both executables in one folder so the package layout can ship
+      # biebie-kube-mcp.exe next to biebie-kube.exe (same layout as NSIS).
+      - '{{if eq OS "windows"}}mkdir{{else}}mkdir -p{{end}} "{{.ROOT_DIR}}/{{.BIN_DIR}}/msix-stage"'
+      - '{{if eq OS "windows"}}copy /Y{{else}}cp{{end}} "{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe" "{{.ROOT_DIR}}/{{.BIN_DIR}}/msix-stage/{{.APP_NAME}}.exe"'
+      - '{{if eq OS "windows"}}copy /Y{{else}}cp{{end}} "{{.ROOT_DIR}}/{{.BIN_DIR}}/biebie-kube-mcp.exe" "{{.ROOT_DIR}}/{{.BIN_DIR}}/msix-stage/biebie-kube-mcp.exe"'
       - |-
         wails3 tool msix \
           --config "{{.ROOT_DIR}}/wails.json" \
           --name "{{.APP_NAME}}" \
-          --executable "{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe" \
+          --executable "{{.ROOT_DIR}}/{{.BIN_DIR}}/msix-stage/{{.APP_NAME}}.exe" \
           --arch "{{.ARCH}}" \
           --out "{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}-{{.ARCH}}.msix" \
           {{if .CERT_PATH}}--cert "{{.CERT_PATH}}"{{end}} \

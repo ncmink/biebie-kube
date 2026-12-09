@@ -24,6 +24,10 @@ func (s *Service) EnableRemotePublication(in domain.McpRemotePublicationInput) (
 	if !ok {
 		return domain.McpRemotePublicationCreated{}, fmt.Errorf("grant not found")
 	}
+	if s.clusters != nil && s.clusters.SessionEpoch(rec.ClusterID) != rec.SessionEpoch {
+		s.RevokeGrant(in.GrantID)
+		return domain.McpRemotePublicationCreated{}, fmt.Errorf("cluster session changed")
+	}
 	ttl := time.Duration(in.LifetimeMin) * time.Minute
 	if in.LifetimeMin <= 0 {
 		ttl = time.Duration(domain.DefaultRemoteBearerLifetimeMin) * time.Minute
@@ -45,14 +49,25 @@ func (s *Service) RotateRemotePublication(publicationID string) (domain.McpRemot
 	if s.remote == nil {
 		return domain.McpRemotePublicationCreated{}, fmt.Errorf("remote publications are unavailable")
 	}
+	existing, ok := s.remote.Get(publicationID)
+	if !ok {
+		return domain.McpRemotePublicationCreated{}, fmt.Errorf("publication not found")
+	}
+	rec, ok := s.grants.RecordByID(existing.GrantID)
+	if !ok {
+		s.remote.Revoke(publicationID)
+		return domain.McpRemotePublicationCreated{}, fmt.Errorf("grant not found")
+	}
+	if s.clusters != nil && s.clusters.SessionEpoch(rec.ClusterID) != rec.SessionEpoch {
+		s.RevokeGrant(existing.GrantID)
+		return domain.McpRemotePublicationCreated{}, fmt.Errorf("cluster session changed")
+	}
 	out, err := s.remote.Rotate(publicationID)
 	if err != nil {
 		return domain.McpRemotePublicationCreated{}, err
 	}
-	if rec, ok := s.grants.RecordByID(out.Publication.GrantID); ok {
-		out.Publication.ClientLabel = rec.ClientLabel
-		out.Publication.ClusterID = rec.ClusterID
-	}
+	out.Publication.ClientLabel = rec.ClientLabel
+	out.Publication.ClusterID = rec.ClusterID
 	return out, nil
 }
 
@@ -93,6 +108,7 @@ func (s *Service) AuthorizeRemote(secret []byte) (*grant.Record, string, error) 
 		s.remote.Revoke(pubID)
 		return nil, "", fmt.Errorf("grant not found")
 	}
+	s.grants.TouchAccess(grantID, time.Now().UTC())
 	return rec, pubID, nil
 }
 

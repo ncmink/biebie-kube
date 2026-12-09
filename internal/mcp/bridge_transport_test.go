@@ -16,7 +16,7 @@ func TestBridgeRejectsRemoteBearer(t *testing.T) {
 	dir := t.TempDir()
 	grants, _ := grant.NewStore(dir)
 	remoteStore, _ := remote.NewStore(dir)
-	svc := NewService(nil, nil, nil, nil, grants, remoteStore)
+	svc := NewService(nil, nil, nil, nil, nil, nil, nil, grants, remoteStore)
 	svc.SetEnabled(true)
 	view, _, _ := grants.Create(domain.McpGrantInput{
 		ClientLabel:    "t",

@@ -24,7 +24,9 @@ func Analyze(bundle EvidenceBundle) []domain.IncidentFinding {
 
 	findings = append(findings, eventRules(bundle)...)
 
-	if len(findings) == 0 && len(bundle.Missing) > 0 {
+	// Missing or withheld evidence is never read as healthy: with no finding
+	// the answer is an explicit unknown.
+	if len(findings) == 0 && (len(bundle.Missing) > 0 || len(bundle.Withheld) > 0) {
 		findings = append(findings, insufficientEvidenceFinding(bundle))
 	}
 
@@ -49,6 +51,11 @@ func podRules(bundle EvidenceBundle) []domain.IncidentFinding {
 					fmt.Sprintf("Container %s state: CrashLoopBackOff", container.Name),
 					fmt.Sprintf("Restart count: %d", container.RestartCount),
 				},
+				Facts: []domain.IncidentFact{
+					fact(FactContainer, container.Name),
+					fact(FactContainerState, "CrashLoopBackOff"),
+					intFact(FactRestartCount, int64(container.RestartCount)),
+				},
 				PossibleCauses: []string{
 					"The application exits on startup or crashes shortly after starting.",
 					"A misconfigured command, missing dependency, or failed health check may be causing repeated exits.",
@@ -71,6 +78,11 @@ func podRules(bundle EvidenceBundle) []domain.IncidentFinding {
 				ObservedFacts: []string{
 					fmt.Sprintf("Container %s state: %s", container.Name, container.State),
 					fmt.Sprintf("Image: %s", container.Image),
+				},
+				Facts: []domain.IncidentFact{
+					fact(FactContainer, container.Name),
+					fact(FactContainerState, container.State),
+					fact(FactImage, container.Image),
 				},
 				PossibleCauses: []string{
 					"The image name or tag is wrong.",
@@ -96,6 +108,12 @@ func podRules(bundle EvidenceBundle) []domain.IncidentFinding {
 				Explanation:     "The container was terminated after an out-of-memory condition was reported.",
 				ConfidenceClass: domain.IncidentConfidenceConfirmed,
 				ObservedFacts:   factsForTermination(container),
+				Facts: []domain.IncidentFact{
+					fact(FactContainer, container.Name),
+					fact(FactTerminationReason, container.LastTerminationReason),
+					intFact(FactExitCode, int64(container.LastExitCode)),
+					intFact(FactRestartCount, int64(container.RestartCount)),
+				},
 				PossibleCauses: []string{
 					"Memory usage exceeded the configured limit.",
 					"A memory leak or traffic spike may have driven usage above the limit.",
@@ -106,6 +124,47 @@ func podRules(bundle EvidenceBundle) []domain.IncidentFinding {
 					"Review memory requests and limits",
 					"Inspect memory usage over time",
 				},
+			})
+			continue
+		}
+
+		if container.RestartCount >= 5 && container.State != "CrashLoopBackOff" {
+			id := fmt.Sprintf("container.%s.state", container.Name)
+			out = append(out, domain.IncidentFinding{
+				RuleID:          "pod.elevated_restart_history",
+				Severity:        domain.SeverityWarning,
+				Summary:         fmt.Sprintf("%s has elevated cumulative restart history", container.Name),
+				Explanation:     "The cumulative restart count is elevated. This is historical stability evidence, not proof of a current crash loop or a recent restart rate.",
+				ConfidenceClass: domain.IncidentConfidenceConfirmed,
+				Facts: []domain.IncidentFact{
+					fact(FactContainer, container.Name),
+					intFact(FactRestartCount, int64(container.RestartCount)),
+				},
+				EvidenceIDs: []string{id},
+			})
+		}
+
+		if reason != "" || container.LastExitCode != 0 {
+			severity := domain.SeverityWarning
+			ruleID := "pod.recent_termination"
+			if reason == "Completed" && container.LastExitCode == 0 {
+				ruleID = "pod.completed_termination"
+			} else if container.LastExitCode != 0 {
+				ruleID = "pod.nonzero_exit"
+			}
+			id := fmt.Sprintf("container.%s.state", container.Name)
+			out = append(out, domain.IncidentFinding{
+				RuleID:          ruleID,
+				Severity:        severity,
+				Summary:         fmt.Sprintf("%s has last termination evidence", container.Name),
+				Explanation:     "Kubernetes retained the latest termination state only; it does not describe every prior restart.",
+				ConfidenceClass: domain.IncidentConfidenceConfirmed,
+				Facts: []domain.IncidentFact{
+					fact(FactContainer, container.Name),
+					fact(FactTerminationReason, reason),
+					intFact(FactExitCode, int64(container.LastExitCode)),
+				},
+				EvidenceIDs: []string{id},
 			})
 		}
 	}
@@ -126,6 +185,11 @@ func podRules(bundle EvidenceBundle) []domain.IncidentFinding {
 				ObservedFacts: []string{
 					fmt.Sprintf("Condition PodScheduled=False (%s)", condition.Reason),
 					condition.Message,
+				},
+				Facts: []domain.IncidentFact{
+					fact(FactConditionType, condition.Type),
+					fact(FactConditionStatus, condition.Status),
+					fact(FactConditionReason, condition.Reason),
 				},
 				PossibleCauses: []string{
 					"No node matches selector, taints, or resource requests.",
@@ -164,6 +228,7 @@ func insufficientGPUScheduling(bundle EvidenceBundle) (domain.IncidentFinding, b
 	}
 
 	facts := append([]string{}, quotes...)
+	structured := []domain.IncidentFact{fact(FactEventReason, "FailedScheduling")}
 	for _, node := range bundle.NodeCapacity {
 		for _, gpu := range node.GPU {
 			if gpu.Allocatable <= 0 {
@@ -174,6 +239,12 @@ func insufficientGPUScheduling(bundle EvidenceBundle) (domain.IncidentFinding, b
 				free = 0
 			}
 			facts = append(facts, fmt.Sprintf("%s: %s %d/%d (%d free)", node.Name, gpu.Name, gpu.Requested, gpu.Allocatable, free))
+			structured = append(structured,
+				fact(FactNode, node.Name),
+				fact(FactGPUResource, gpu.Name),
+				intFact(FactGPURequested, gpu.Requested),
+				intFact(FactGPUAllocatable, gpu.Allocatable),
+			)
 		}
 	}
 
@@ -184,6 +255,7 @@ func insufficientGPUScheduling(bundle EvidenceBundle) (domain.IncidentFinding, b
 		Explanation:     "The scheduler could not place this pod because no node had enough free GPU extended resources.",
 		ConfidenceClass: domain.IncidentConfidenceSupported,
 		ObservedFacts:   facts,
+		Facts:           structured,
 		NextSteps: []string{
 			"Review GPU requests on this pod and running workloads",
 			"Check node capacity on GPU nodes in the cluster overview",
@@ -235,6 +307,11 @@ func nodeNotReady(ready domain.Condition) domain.IncidentFinding {
 			fmt.Sprintf("Reason: %s", ready.Reason),
 			truncate(ready.Message, 240),
 		},
+		Facts: []domain.IncidentFact{
+			fact(FactConditionType, "Ready"),
+			fact(FactConditionStatus, ready.Status),
+			fact(FactConditionReason, ready.Reason),
+		},
 		EvidenceIDs: []string{"condition.Ready"},
 		NextSteps: []string{
 			"Read the Ready condition message",
@@ -245,18 +322,30 @@ func nodeNotReady(ready domain.Condition) domain.IncidentFinding {
 
 func networkPluginNotReady(bundle EvidenceBundle) domain.IncidentFinding {
 	facts := make([]string, 0, 4)
+	var structured []domain.IncidentFact
 	if ready := conditionByType(bundle.Node.Conditions, "Ready"); ready != nil {
 		facts = append(facts, fmt.Sprintf("Ready=%s reason=%s", ready.Status, ready.Reason))
 		if ready.Message != "" {
 			facts = append(facts, truncate(ready.Message, 240))
 		}
+		structured = append(structured,
+			fact(FactConditionType, "Ready"),
+			fact(FactConditionStatus, ready.Status),
+			fact(FactConditionReason, ready.Reason),
+		)
 	}
 	if unavailable := conditionByType(bundle.Node.Conditions, "NetworkUnavailable"); unavailable != nil && unavailable.Status == "True" {
 		facts = append(facts, fmt.Sprintf("NetworkUnavailable=True (%s)", unavailable.Reason))
+		structured = append(structured,
+			fact(FactConditionType, "NetworkUnavailable"),
+			fact(FactConditionStatus, "True"),
+			fact(FactConditionReason, unavailable.Reason),
+		)
 	}
 	if bundle.NodePods != nil {
 		for _, agent := range bundle.NodePods.Agents {
 			facts = append(facts, fmt.Sprintf("kube-system DaemonSet pod %s is not ready (%s)", agent.Name, agent.Phase))
+			structured = append(structured, fact(FactNetworkAgent, agent.Name), fact(FactPodPhase, agent.Phase))
 		}
 	}
 	return domain.IncidentFinding{
@@ -266,6 +355,7 @@ func networkPluginNotReady(bundle EvidenceBundle) domain.IncidentFinding {
 		Explanation:     "The node's network plugin is not running, so pods on this node cannot get networking.",
 		ConfidenceClass: domain.IncidentConfidenceConfirmed,
 		ObservedFacts:   facts,
+		Facts:           structured,
 		EvidenceIDs:     []string{"condition.Ready"},
 		NextSteps: []string{
 			"Inspect the network agent pod on this node and its init container logs",
@@ -292,11 +382,13 @@ func networkResourceExhaustion(bundle EvidenceBundle) (domain.IncidentFinding, b
 	}
 
 	facts := append([]string{}, quotes...)
+	structured := []domain.IncidentFact{fact(FactAllocationFailure, "true")}
 	if bundle.NodePods != nil && bundle.NodePods.MaxPods > 0 {
 		used := bundle.NodePods.PodsUsed
 		max := bundle.NodePods.MaxPods
 		if float64(used)/float64(max) > 0.8 {
 			facts = append(facts, fmt.Sprintf("Pods on this node: %d/%d", used, max))
+			structured = append(structured, intFact(FactPodsUsed, int64(used)), intFact(FactMaxPods, int64(max)))
 		}
 	}
 	return domain.IncidentFinding{
@@ -309,6 +401,7 @@ func networkResourceExhaustion(bundle EvidenceBundle) (domain.IncidentFinding, b
 			"iptables quota on container-based hosts such as OpenVZ/Virtuozzo.",
 		ConfidenceClass: domain.IncidentConfidenceSupported,
 		ObservedFacts:   facts,
+		Facts:           structured,
 		NextSteps: []string{
 			"Check kernel network limits on the node (conntrack usage, iptables rule count)",
 			"On container-based hosts, check the platform quota (e.g. /proc/user_beancounters, numiptent and failcnt)",
@@ -426,6 +519,7 @@ func eventRules(bundle EvidenceBundle) []domain.IncidentFinding {
 				Explanation:     event.Message,
 				ConfidenceClass: domain.IncidentConfidenceSupported,
 				ObservedFacts:   []string{fmt.Sprintf("Warning event: %s", event.Reason)},
+				Facts:           []domain.IncidentFact{fact(FactEventReason, event.Reason)},
 				EvidenceIDs:     []string{id},
 				NextSteps:       []string{"Review node capacity, taints, and pod constraints"},
 			})
@@ -442,6 +536,7 @@ func eventRules(bundle EvidenceBundle) []domain.IncidentFinding {
 				Explanation:     explanation,
 				ConfidenceClass: domain.IncidentConfidenceSupported,
 				ObservedFacts:   []string{fmt.Sprintf("Warning event: %s", event.Reason)},
+				Facts:           []domain.IncidentFact{fact(FactEventReason, event.Reason)},
 				EvidenceIDs:     []string{id},
 				NextSteps:       []string{"Inspect the network agent pod on this node and its init container logs"},
 			})
@@ -454,6 +549,7 @@ func eventRules(bundle EvidenceBundle) []domain.IncidentFinding {
 				Explanation:     event.Message,
 				ConfidenceClass: domain.IncidentConfidenceSupported,
 				ObservedFacts:   []string{fmt.Sprintf("Warning event: %s", event.Reason)},
+				Facts:           []domain.IncidentFact{fact(FactEventReason, event.Reason)},
 				EvidenceIDs:     []string{id},
 				NextSteps:       []string{"Inspect PVC binding and storage class", "Check volume attachment on the node"},
 			})

@@ -109,7 +109,7 @@ func probeHelper(path, want string) string {
 }
 
 func runProbe(path, want string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, path, "--print-data-dir").Output()
 	if err != nil {

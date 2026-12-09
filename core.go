@@ -51,6 +51,14 @@ import (
 // -X main.appVersion=…; a var is required so -X can replace it.
 var appVersion = "0.2.24"
 
+// buildRevision and buildModified are stamped by the Wails build tasks with
+// -X because those tasks pass -buildvcs=false. Empty means not stamped, and
+// MCP diagnostics then report "unknown".
+var (
+	buildRevision string
+	buildModified string
+)
+
 // Events published to the frontend by the application layer itself. The
 // per-domain events are declared by the packages that emit them.
 const (
@@ -213,10 +221,13 @@ func NewCore() (*Core, error) {
 			if err != nil {
 				remoteStore = nil
 			}
-			core.mcp = mcp.NewService(core.clusters, clusters, core.resources, core.incident, grantStore, remoteStore)
+			core.mcp = mcp.NewService(core.clusters, clusters, core.resources, core.incident, core.certhealth, core.argocd, core.gitops, grantStore, remoteStore)
+			core.mcp.SetBuildMetadata(mcp.BuildMetadata{Version: appVersion, Revision: buildRevision, Modified: buildModified})
 			core.mcp.SetRemoteHTTP(st.Read().McpRemote)
-			if srv, err := bridge.NewServer(core.mcp); err == nil {
-				core.mcpBridge = srv
+			if grantStore.InstanceOwned() {
+				if srv, err := bridge.NewServer(core.mcp); err == nil {
+					core.mcpBridge = srv
+				}
 			}
 		}
 	}

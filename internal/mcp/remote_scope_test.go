@@ -17,7 +17,7 @@ func TestRemoteScopeDenials(t *testing.T) {
 	dir := t.TempDir()
 	grants, _ := grant.NewStore(dir)
 	remoteStore, _ := remote.NewStore(dir)
-	svc := NewService(nil, nil, nil, nil, grants, remoteStore)
+	svc := NewService(nil, nil, nil, nil, nil, nil, nil, grants, remoteStore)
 	svc.SetEnabled(true)
 	view, token, err := grants.Create(domain.McpGrantInput{
 		ClientLabel:    "scope",
@@ -74,7 +74,7 @@ func TestRemoteMissingInvalidRevoked(t *testing.T) {
 	dir := t.TempDir()
 	grants, _ := grant.NewStore(dir)
 	remoteStore, _ := remote.NewStore(dir)
-	svc := NewService(nil, nil, nil, nil, grants, remoteStore)
+	svc := NewService(nil, nil, nil, nil, nil, nil, nil, grants, remoteStore)
 	if _, _, _, err := svc.AuthorizeHTTPBearer(""); err == nil {
 		t.Fatal("empty bearer accepted")
 	}

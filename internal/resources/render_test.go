@@ -74,6 +74,25 @@ func TestCrashLoopIsReportedInsteadOfRunning(t *testing.T) {
 	}
 }
 
+func TestReadyPodWithElevatedRestartHistoryIsWarningNotCrashLoop(t *testing.T) {
+	obj := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1", "kind": "Pod",
+		"metadata": map[string]any{"name": "stable-now", "namespace": "team-a"},
+		"spec":     map[string]any{"containers": []any{map[string]any{"name": "api"}}},
+		"status": map[string]any{
+			"phase": "Running",
+			"containerStatuses": []any{map[string]any{
+				"name": "api", "ready": true, "restartCount": int64(2048),
+				"state": map[string]any{"running": map[string]any{}},
+			}},
+		},
+	}}
+	health, status, fields := renderPod(obj)
+	if health != domain.HealthWarning || status != "Running" || fields["restarts"] != "2048" {
+		t.Fatalf("health=%q status=%q fields=%v", health, status, fields)
+	}
+}
+
 func TestPartiallyReadyPodIsNotHealthy(t *testing.T) {
 	pod := object(t, `{
 		"metadata": {"name": "api"},

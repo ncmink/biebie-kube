@@ -16,6 +16,7 @@ import (
 
 	"biebie-kube/internal/domain"
 	"biebie-kube/internal/mcp/contract"
+	"biebie-kube/internal/mcp/tools"
 )
 
 type staticGateway struct {
@@ -96,6 +97,26 @@ func TestSDKToolsListAndCall(t *testing.T) {
 	}
 	if got.IsError {
 		t.Fatalf("tool error %+v", got)
+	}
+
+	names := map[string]bool{}
+	for _, tool := range listed.Tools {
+		names[tool.Name] = true
+	}
+	for _, want := range tools.Names {
+		if !names[string(want)] {
+			t.Fatalf("HTTP transport missing tool %s: %+v", want, names)
+		}
+	}
+	if len(names) != len(tools.Names) {
+		t.Fatalf("HTTP transport tools = %v, want exactly %v", names, tools.Names)
+	}
+	caps, err := session.CallTool(context.Background(), &sdkmcp.CallToolParams{
+		Name:      string(domain.McpToolGetGrantCapabilities),
+		Arguments: map[string]any{},
+	})
+	if err != nil || caps.IsError {
+		t.Fatalf("get_grant_capabilities over HTTP: %v %+v", err, caps)
 	}
 }
 

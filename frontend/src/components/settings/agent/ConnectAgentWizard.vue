@@ -3,14 +3,10 @@ import { computed, ref, watch } from 'vue'
 import { McpService } from '@bindings/biebie-kube'
 import {
   ClusterState,
-  McpAccessMode,
-  McpCapability,
   McpClientPreset,
   McpRemoteTransportState,
   McpResourcePermissionID,
-  McpTool,
   type McpGrant,
-  type McpGrantInput,
   type McpOverview,
   type McpPermissionGroup,
   type McpRemotePublicationCreated,
@@ -33,6 +29,7 @@ import {
   type AgentPresetOption,
   type PermissionPreset,
 } from './agentAccessModel'
+import { executeWizardAuthorization, resolvePresetSelection } from './agentAccessController'
 
 const props = defineProps<{
   open: boolean
@@ -318,16 +315,9 @@ function togglePermission(id: McpResourcePermissionID) {
 }
 
 function applyPermissionPreset(preset: PermissionPreset) {
-  const validIds = new Set<McpResourcePermissionID>()
-  for (const id of preset.permissions) {
-    if (permById.value.has(id)) validIds.add(id)
-  }
-  selectedPerms.value = validIds
-  if (preset.requiresClusterScoped) {
-    clusterScopedAck.value = true
-  } else {
-    clusterScopedAck.value = false
-  }
+  const resolved = resolvePresetSelection(preset, props.catalog)
+  selectedPerms.value = new Set(resolved.selected)
+  clusterScopedAck.value = resolved.clusterScopedAck
   previewPreset.value = preset
 }
 
@@ -400,7 +390,6 @@ async function completeAuthorize() {
   }
 
   submitting.value = true
-  let newlyCreatedGrantId: string | null = null
 
   try {
     // 1. Ensure cluster is connected so a live sessionEpoch exists
@@ -418,64 +407,35 @@ async function completeAuthorize() {
       })
     }
 
-    // 3. Build capabilities
-    const caps: McpCapability[] = []
-    if (allNamespaces.value) caps.push(McpCapability.McpCapAllNamespaces)
-    if (hasClusterScopedSelection.value && clusterScopedAck.value) {
-      caps.push(McpCapability.McpCapClusterScopedInventory)
-    }
+    // 3. Execute grant + transport credential transaction (rolling back ONLY newly created grant on failure)
+    const result = await executeWizardAuthorization(
+      {
+        displayName: displayName.value,
+        preset: selectedPreset.value,
+        transportKind: transportKind.value,
+        clusterId: clusterId.value,
+        allNamespaces: allNamespaces.value,
+        namespaces: selectedNs.value,
+        permissions: [...selectedPerms.value],
+        clusterScopedAck: clusterScopedAck.value,
+        hasClusterScopedSelection: hasClusterScopedSelection.value,
+        grantDurationMin: grantDurationMin.value,
+        remoteDurationMin: remoteDurationMin.value,
+        productionAck: productionAck.value,
+      },
+      {
+        createGrant: (input) => McpService.CreateMcpGrant(input),
+        getClientConfig: (grantId) => McpService.McpClientConfig(grantId),
+        enableRemotePublication: (input) => McpService.EnableMcpRemotePublication(input),
+        revokeGrant: (grantId) => McpService.RevokeMcpGrant(grantId),
+      },
+    )
 
-    const input: McpGrantInput = {
-      clientLabel: displayName.value.trim(),
-      clientPreset: selectedPreset.value,
-      clusterId: clusterId.value,
-      namespaces: allNamespaces.value ? [] : [...selectedNs.value],
-      allNamespaces: allNamespaces.value,
-      tools: [
-        McpTool.McpToolListSharedClusters,
-        McpTool.McpToolListResources,
-        McpTool.McpToolGetResourceSummary,
-        McpTool.McpToolExplainResource,
-      ],
-      permissions: [...selectedPerms.value],
-      capabilities: caps,
-      accessMode: McpAccessMode.McpAccessObserve,
-      lifetimeMin: grantDurationMin.value,
-      dataSharingAck: true,
-      productionAck: productionAck.value,
-    }
-
-    // 4. Create underlying grant
-    const createdGrant = await McpService.CreateMcpGrant(input)
-    newlyCreatedGrantId = createdGrant.id
-
-    if (transportKind.value === 'local') {
-      const cfg = await McpService.McpClientConfig(createdGrant.id)
-      completedGrant.value = createdGrant
-      completedLocalJson.value = cfg.cursorJson
-      step.value = 'done'
-      emit('created')
-      return
-    }
-
-    // 5. Remote: mint transport-bound bearer; on failure safely roll back ONLY newlyCreatedGrantId
-    const effectiveRemoteMin = Math.min(grantDurationMin.value, remoteDurationMin.value)
-    try {
-      const remoteCreated = await McpService.EnableMcpRemotePublication({
-        grantId: createdGrant.id,
-        lifetimeMin: effectiveRemoteMin,
-      })
-      completedGrant.value = createdGrant
-      completedRemote.value = remoteCreated
-      step.value = 'done'
-      emit('created')
-    } catch (remoteErr) {
-      // Safe rollback: revoke only the grant just created in this transaction; never touch unrelated grants
-      if (newlyCreatedGrantId) {
-        await McpService.RevokeMcpGrant(newlyCreatedGrantId)
-      }
-      throw remoteErr
-    }
+    completedGrant.value = result.grant
+    completedLocalJson.value = result.localJson
+    completedRemote.value = result.remote
+    step.value = 'done'
+    emit('created')
   } catch (err) {
     stepError.value = message(err)
   } finally {

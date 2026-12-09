@@ -122,10 +122,12 @@ func podResources(pod corev1.Pod) (cpuReq, memReq, cpuLim, memLim resource.Quant
 		memLim = maxInitLimMem
 	}
 
-	cpuReq.Add(*pod.Spec.Overhead.Cpu())
-	memReq.Add(*pod.Spec.Overhead.Memory())
-	cpuLim.Add(*pod.Spec.Overhead.Cpu())
-	memLim.Add(*pod.Spec.Overhead.Memory())
+	if pod.Spec.Overhead != nil {
+		cpuReq.Add(*pod.Spec.Overhead.Cpu())
+		memReq.Add(*pod.Spec.Overhead.Memory())
+		cpuLim.Add(*pod.Spec.Overhead.Cpu())
+		memLim.Add(*pod.Spec.Overhead.Memory())
+	}
 	return cpuReq, memReq, cpuLim, memLim
 }
 

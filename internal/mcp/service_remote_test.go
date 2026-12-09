@@ -20,7 +20,7 @@ func TestServiceRemoteCascadeOnGrantRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := NewService(nil, nil, nil, nil, grants, remoteStore)
+	svc := NewService(nil, nil, nil, nil, nil, nil, nil, grants, remoteStore)
 	svc.SetEnabled(true)
 
 	view, _, err := grants.Create(domain.McpGrantInput{

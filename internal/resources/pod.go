@@ -134,17 +134,24 @@ func containerInfo(container corev1.Container, status *corev1.ContainerStatus, i
 
 	info.Ready = status.Ready
 	info.RestartCount = status.RestartCount
+	currentTerminated := false
 	switch {
 	case status.State.Waiting != nil:
 		info.State = status.State.Waiting.Reason
 	case status.State.Terminated != nil:
-		info.State = status.State.Terminated.Reason
-		info.StartedAt = timePtr(status.State.Terminated.StartedAt.Time)
+		terminated := status.State.Terminated
+		currentTerminated = true
+		info.State = terminated.Reason
+		info.StartedAt = timePtr(terminated.StartedAt.Time)
+		info.LastTerminationReason = terminated.Reason
+		info.LastExitCode = terminated.ExitCode
+		info.LastStartedAt = timePtr(terminated.StartedAt.Time)
+		info.LastFinishedAt = timePtr(terminated.FinishedAt.Time)
 	case status.State.Running != nil:
 		info.State = "Running"
 		info.StartedAt = timePtr(status.State.Running.StartedAt.Time)
 	}
-	if terminated := status.LastTerminationState.Terminated; terminated != nil {
+	if terminated := status.LastTerminationState.Terminated; terminated != nil && !currentTerminated {
 		info.LastTerminationReason = terminated.Reason
 		info.LastExitCode = terminated.ExitCode
 		info.LastStartedAt = timePtr(terminated.StartedAt.Time)

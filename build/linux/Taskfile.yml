@@ -65,7 +65,7 @@ tasks:
           HELPER_GOOS: linux
           HELPER_GOARCH: '{{.ARCH | default ARCH}}'
     vars:
-      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s"{{end}}'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l" -ldflags="{{.BUILD_METADATA_LDFLAGS}}"{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s{{if .APP_VERSION}} -X main.appVersion={{.APP_VERSION}}{{end}} {{.BUILD_METADATA_LDFLAGS}}"{{end}}'
       DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}'
       OUTPUT: '{{ .OUTPUT | default .DEFAULT_OUTPUT }}'
     env:
@@ -122,19 +122,24 @@ tasks:
       - task: create:aur
 
   create:appimage:
-    summary: Creates an AppImage
+    summary: Creates an AppImage including the MCP stdio helper
     dir: build/linux/appimage
     deps:
       - task: build
       - task: generate:dotdesktop
     cmds:
+      - test -f "{{.APP_BINARY}}"
+      - test -f "{{.HELPER_BINARY}}"
       - cp "{{.APP_BINARY}}" "{{.APP_NAME}}"
+      - cp "{{.HELPER_BINARY}}" "biebie-kube-mcp"
       - cp ../../appicon.png "{{.APP_NAME}}.png"
-      - wails3 generate appimage -binary "{{.APP_NAME}}" -icon {{.ICON}} -desktopfile {{.DESKTOP_FILE}} -outputdir {{.OUTPUT_DIR}} -builddir {{.ROOT_DIR}}/build/linux/appimage/build
+      # Prefer AppDir staging so linuxdeploy packs both the desktop binary and biebie-kube-mcp.
+      - APP_NAME="{{.APP_NAME}}" APP_BINARY="./{{.APP_NAME}}" HELPER_BINARY="./biebie-kube-mcp" ICON_PATH="./{{.APP_NAME}}.png" DESKTOP_FILE="{{.DESKTOP_FILE}}" bash ./build.sh
+      - mv "{{.APP_NAME}}.AppImage" "{{.OUTPUT_DIR}}/"
     vars:
       APP_NAME: '{{.APP_NAME}}'
       APP_BINARY: '../../../bin/{{.APP_NAME}}'
-      ICON: '{{.APP_NAME}}.png'
+      HELPER_BINARY: '../../../bin/biebie-kube-mcp'
       DESKTOP_FILE: '../{{.APP_NAME}}.desktop'
       OUTPUT_DIR: '../../../bin'
 

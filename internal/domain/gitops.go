@@ -420,6 +420,12 @@ type ManifestSearch struct {
 	// that names its commit is one that can be checked afterwards.
 	Commit string `json:"commit,omitempty"`
 
+	// RevisionPinned is true only when every searched source names a full
+	// commit hash and Commit is that hash. A branch or tag resolved from a
+	// mirror that was not fetched may name an older commit than the one the
+	// Application currently wants.
+	RevisionPinned bool `json:"revisionPinned,omitempty"`
+
 	// Located is the single document that declares this object, set only when
 	// exactly one was found. Two candidates are not a location.
 	Located *ManifestLocation `json:"located,omitempty"`

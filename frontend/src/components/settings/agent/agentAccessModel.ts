@@ -13,9 +13,9 @@ import type { Cluster } from '@/types'
 
 export type AgentIconKind = 'cursor' | 'claude' | 'codex' | 'gemini' | 'grok' | 'custom'
 
-export type AgentConnectionKind = 'local' | 'remote' | 'dual'
+export type AgentConnectionKind = 'local' | 'remote' | 'dual' | 'none'
 
-export type AgentAuthStatus = 'authorized' | 'expiring' | 'expired' | 'unresolved'
+export type AgentAuthStatus = 'authorized' | 'expiring' | 'expired' | 'unresolved' | 'no_credentials'
 
 export interface AgentPresetOption {
   id: McpClientPreset
@@ -169,6 +169,7 @@ export interface AgentAccessRow {
 
   grant: McpGrant | null
   grantId: string
+  hasLocalCredential: boolean
   remotePublications: McpRemotePublication[]
 
   clusterId: string
@@ -290,21 +291,30 @@ export function buildAgentAccessRows(params: {
     const caps = g.capabilities ?? []
     const namespaces = g.namespaces ?? []
 
-    const connectionKind: AgentConnectionKind = boundPubs.length > 0 ? 'remote' : 'local'
+    const hasLocal = Boolean(g.hasLocalCredential)
+    const hasRemote = boundPubs.length > 0
+    const connectionKind: AgentConnectionKind =
+      hasLocal && hasRemote
+        ? 'dual'
+        : hasRemote
+          ? 'remote'
+          : hasLocal
+            ? 'local'
+            : 'none'
 
     const grantRem = g.remainingLifetimeS ?? 0
     let effectiveRem = grantRem
     let effectiveExp = g.expiresAt ? String(g.expiresAt) : undefined
 
-    if (boundPubs.length > 0) {
-      // Show the grant expiration, and if all remote publications expire sooner note the earliest active credential
+    if (!hasLocal && hasRemote) {
+      // Remote-only grant: effective credential window is governed by the longest active remote bearer
       const maxPubRem = Math.max(...boundPubs.map((p) => p.remainingTtlSec ?? 0))
       if (maxPubRem > 0 && maxPubRem < effectiveRem) {
         effectiveRem = maxPubRem
-        const earliest = boundPubs.reduce((a, b) =>
-          (a.remainingTtlSec ?? 0) <= (b.remainingTtlSec ?? 0) ? a : b,
+        const latest = boundPubs.reduce((a, b) =>
+          (a.remainingTtlSec ?? 0) >= (b.remainingTtlSec ?? 0) ? a : b,
         )
-        effectiveExp = earliest.expiresAt ? String(earliest.expiresAt) : effectiveExp
+        effectiveExp = latest.expiresAt ? String(latest.expiresAt) : effectiveExp
       }
     }
 
@@ -313,7 +323,10 @@ export function buildAgentAccessRows(params: {
     if (grantRem <= 0) {
       status = 'expired'
       statusLabel = 'Expired'
-    } else if (grantRem <= 300) {
+    } else if (!hasLocal && !hasRemote) {
+      status = 'no_credentials'
+      statusLabel = 'No active credentials'
+    } else if (effectiveRem <= 300) {
       status = 'expiring'
       statusLabel = 'Expiring soon'
     }
@@ -338,11 +351,12 @@ export function buildAgentAccessRows(params: {
       displayName: normalizeDisplayName(g.clientLabel, g.clientPreset),
       icon: resolveAgentIcon(g.clientPreset, g.clientLabel),
       preset: g.clientPreset,
-      connectionKind: boundPubs.length > 0 ? 'dual' : connectionKind,
+      connectionKind,
       status,
       statusLabel,
       grant: g,
       grantId: g.id,
+      hasLocalCredential: hasLocal,
       remotePublications: boundPubs,
       clusterId: g.clusterId,
       clusterName: g.clusterName || cluster?.name || g.clusterId,
@@ -378,6 +392,7 @@ export function buildAgentAccessRows(params: {
         'This remote bearer references a grant that is no longer active in this session (for example after restarting Biebie Kube). It cannot authorize requests and should be revoked.',
       grant: null,
       grantId: pub.grantId,
+      hasLocalCredential: false,
       remotePublications: [pub],
       clusterId: pub.clusterId || '',
       clusterName: cluster?.name || pub.clusterId || 'Unavailable',
@@ -440,6 +455,24 @@ export function describeMcpTool(tool: string): ToolActionLabel {
       return { action: 'Inspected resource', tool }
     case McpTool.McpToolExplainResource:
       return { action: 'Investigated resource', tool }
+    case McpTool.McpToolGetGrantCapabilities:
+      return { action: 'Checked its own access', tool }
+    case McpTool.McpToolGetRelatedResources:
+      return { action: 'Traced related resources', tool }
+    case McpTool.McpToolGetResourceEvents:
+      return { action: 'Listed resource events', tool }
+    case McpTool.McpToolGetResourceMetrics:
+      return { action: 'Read resource metrics', tool }
+    case McpTool.McpToolGetClusterSummary:
+      return { action: 'Reviewed cluster health', tool }
+    case McpTool.McpToolGetNodeCapacity:
+      return { action: 'Inspected node capacity', tool }
+    case McpTool.McpToolGetCertificateHealth:
+      return { action: 'Reviewed certificate health', tool }
+    case McpTool.McpToolGetGitopsStatus:
+      return { action: 'Reviewed GitOps status', tool }
+    case McpTool.McpToolGetGitopsDrift:
+      return { action: 'Compared GitOps drift', tool }
     default:
       return { action: tool || 'Unknown action', tool }
   }

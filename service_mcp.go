@@ -92,11 +92,26 @@ func (s *McpService) McpClientConfig(ctx context.Context, grantID string) (domai
 	if !helper.Usable() {
 		return domain.McpClientConfig{}, describe(errors.New(helper.Problem))
 	}
-	cfg, ok := s.core.mcp.ClientConfig(grantID, helper.Path)
-	if !ok {
-		return domain.McpClientConfig{}, describe(errors.New("grant not found"))
+	cfg, err := s.core.mcp.ClientConfig(grantID, helper.Path)
+	if err != nil {
+		return domain.McpClientConfig{}, describe(err)
 	}
 	return cfg, nil
+}
+
+func (s *McpService) IssueMcpLocalCredential(ctx context.Context, grantID string) (domain.McpGrant, error) {
+	if s.core.mcp == nil {
+		return domain.McpGrant{}, describe(errNoMCP)
+	}
+	out, err := s.core.mcp.IssueLocalCredential(grantID)
+	return out, describe(err)
+}
+
+func (s *McpService) RevokeMcpLocalCredential(ctx context.Context, grantID string) bool {
+	if s.core.mcp == nil {
+		return false
+	}
+	return s.core.mcp.RevokeLocalCredential(grantID)
 }
 
 func (s *McpService) ListMcpRemotePublications(ctx context.Context) []domain.McpRemotePublication {

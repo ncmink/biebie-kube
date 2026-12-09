@@ -138,6 +138,22 @@ func TestSourcesAreSplitByWhetherThereIsAFileToLookFor(t *testing.T) {
 }
 
 // fakeTree stands in for a repository so the budget can be tested without one.
+func TestAnUnreadableFileIsCountedRatherThanForgotten(t *testing.T) {
+	// Offline, an unreadable file is one the mirror never downloaded. It may
+	// be the very file that declares the object, so the scan must say it
+	// could not read it rather than only that it found nothing.
+	entries := []git.Entry{
+		{Path: "apps/missing.yaml", Size: 200},
+		{Path: "apps/other.yaml", Size: 200},
+	}
+	files := fakeTree{"apps/other.yaml": manifest("other", "payment")}
+
+	out := scan(t.Context(), files, domain.GitSource{}, entries, deployment)
+	if out.unreadable != 1 || len(out.locations) != 0 {
+		t.Fatalf("unreadable=%d located=%+v", out.unreadable, out.locations)
+	}
+}
+
 type fakeTree map[string]string
 
 func (f fakeTree) Read(_ context.Context, file string) ([]byte, error) {

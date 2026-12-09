@@ -54,18 +54,47 @@ var ownerKinds = map[string]domain.Kind{
 // asked for: `metadata.ownerReferences` is not an indexed field, so the
 // selector is what keeps the read from being the whole namespace.
 func (s *Service) Related(ctx context.Context, clusterID string, ref domain.ResourceRef) ([]domain.RelatedGroup, error) {
+	return s.RelatedScoped(ctx, clusterID, ref, fullRelatedScope)
+}
+
+// RelatedScope limits which related objects RelatedScoped may read. Every
+// owner and child kind is checked before it is queried. The zero value reads
+// nothing beyond the root object.
+type RelatedScope struct {
+	AllowKind     func(domain.Kind) bool
+	AllNamespaces bool
+	Usage         bool
+}
+
+var fullRelatedScope = RelatedScope{
+	AllowKind:     func(domain.Kind) bool { return true },
+	AllNamespaces: true,
+	Usage:         true,
+}
+
+func (r RelatedScope) allows(kind domain.Kind) bool {
+	return r.AllowKind != nil && r.AllowKind(kind)
+}
+
+// RelatedScoped is Related restricted to what scope authorizes.
+func (s *Service) RelatedScoped(ctx context.Context, clusterID string, ref domain.ResourceRef, scope RelatedScope) ([]domain.RelatedGroup, error) {
 	obj, err := s.Get(ctx, clusterID, ref)
 	if err != nil {
 		return nil, err
 	}
 
 	var groups []domain.RelatedGroup
-	if owner, ok := s.ownerGroup(ctx, clusterID, obj); ok {
+	if owner, ok := s.ownerGroup(ctx, clusterID, obj, scope); ok {
 		groups = append(groups, owner)
 	}
 
 	switch ref.Kind {
 	case domain.KindDeployment:
+		// The pods hang off replica sets, so without replica sets there is no
+		// ownership chain to follow and the pods are not read either.
+		if !scope.allows(domain.KindReplicaSet) {
+			break
+		}
 		// A deployment owns replica sets, and the replica sets own the pods.
 		// Both hops are worth showing: the revisions say what happened to the
 		// rollout, the pods say what is serving traffic now.
@@ -81,18 +110,27 @@ func (s *Service) Related(ctx context.Context, clusterID string, ref domain.Reso
 		if group, ok := s.revisionGroup(clusterID, replicaSets); ok {
 			groups = append(groups, group)
 		}
-		if group, ok := s.podsOwnedBy(ctx, clusterID, obj.GetNamespace(), selector, uidsOf(replicaSets)); ok {
+		if !scope.allows(domain.KindPod) {
+			break
+		}
+		if group, ok := s.podsOwnedBy(ctx, clusterID, obj.GetNamespace(), selector, uidsOf(replicaSets), scope); ok {
 			groups = append(groups, group)
 		}
 
 	case domain.KindStatefulSet, domain.KindDaemonSet, domain.KindReplicaSet,
 		domain.KindReplicationController, domain.KindJob:
+		if !scope.allows(domain.KindPod) {
+			break
+		}
 		owners := uidsOf([]*unstructured.Unstructured{obj})
-		if group, ok := s.podsOwnedBy(ctx, clusterID, obj.GetNamespace(), narrowingSelector(obj), owners); ok {
+		if group, ok := s.podsOwnedBy(ctx, clusterID, obj.GetNamespace(), narrowingSelector(obj), owners, scope); ok {
 			groups = append(groups, group)
 		}
 
 	case domain.KindCronJob:
+		if !scope.allows(domain.KindJob) {
+			break
+		}
 		// A cron job has no selector of its own and stamps no label of its own
 		// on the jobs it creates, so this read is the namespace. Jobs are few
 		// where pods are many, which is why that is affordable here and would
@@ -109,15 +147,18 @@ func (s *Service) Related(ctx context.Context, clusterID string, ref domain.Reso
 		// A service is the one relationship Kubernetes really does express
 		// with labels: it routes to whatever carries them, whoever owns it.
 		selector, ok := serviceSelector(obj)
-		if !ok {
+		if !ok || !scope.allows(domain.KindPod) {
 			break
 		}
-		if group, ok := s.podsMatching(ctx, clusterID, obj.GetNamespace(), selector); ok {
+		if group, ok := s.podsMatching(ctx, clusterID, obj.GetNamespace(), selector, scope); ok {
 			groups = append(groups, group)
 		}
 
 	case domain.KindNode:
-		group, err := s.podsOnNode(ctx, clusterID, obj.GetName())
+		if !scope.allows(domain.KindPod) || !scope.AllNamespaces {
+			break
+		}
+		group, err := s.podsOnNode(ctx, clusterID, obj.GetName(), scope)
 		if err != nil {
 			return nil, err
 		}
@@ -126,7 +167,10 @@ func (s *Service) Related(ctx context.Context, clusterID string, ref domain.Reso
 		}
 
 	case domain.KindPriorityClass:
-		group, err := s.podsWithPriorityClass(ctx, clusterID, obj.GetName())
+		if !scope.allows(domain.KindPod) || !scope.AllNamespaces {
+			break
+		}
+		group, err := s.podsWithPriorityClass(ctx, clusterID, obj.GetName(), scope)
 		if err != nil {
 			return nil, err
 		}
@@ -141,7 +185,7 @@ func (s *Service) Related(ctx context.Context, clusterID string, ref domain.Reso
 // ownerGroup names the controller that created an object, following the chain
 // up: a pod names both its replica set and the deployment behind it, because
 // the deployment is the one an engineer is going to act on.
-func (s *Service) ownerGroup(ctx context.Context, clusterID string, obj *unstructured.Unstructured) (domain.RelatedGroup, bool) {
+func (s *Service) ownerGroup(ctx context.Context, clusterID string, obj *unstructured.Unstructured, scope RelatedScope) (domain.RelatedGroup, bool) {
 	var rows []domain.ResourceRow
 	var kind domain.Kind
 
@@ -151,7 +195,7 @@ func (s *Service) ownerGroup(ctx context.Context, clusterID string, obj *unstruc
 			break
 		}
 		ownerKind, known := ownerKinds[reference.Kind]
-		if !known {
+		if !known || !scope.allows(ownerKind) {
 			break
 		}
 		info, ok := s.clusters.LookupKind(clusterID, ownerKind)
@@ -233,6 +277,7 @@ func (s *Service) podsOwnedBy(
 	clusterID, namespace string,
 	selector labels.Selector,
 	owners map[string]bool,
+	scope RelatedScope,
 ) (domain.RelatedGroup, bool) {
 	if len(owners) == 0 {
 		return domain.RelatedGroup{}, false
@@ -240,7 +285,7 @@ func (s *Service) podsOwnedBy(
 	return s.podGroup(ctx, clusterID, namespace, selector, func(pod *unstructured.Unstructured) bool {
 		reference, ok := controllerOf(pod)
 		return ok && owners[string(reference.UID)]
-	})
+	}, scope)
 }
 
 // podsMatching lists the pods in a namespace a service's selector accepts.
@@ -252,10 +297,11 @@ func (s *Service) podsMatching(
 	ctx context.Context,
 	clusterID, namespace string,
 	selector labels.Selector,
+	scope RelatedScope,
 ) (domain.RelatedGroup, bool) {
 	return s.podGroup(ctx, clusterID, namespace, selector, func(*unstructured.Unstructured) bool {
 		return true
-	})
+	}, scope)
 }
 
 // podGroup renders the pods in a namespace that a selector could match and a
@@ -270,6 +316,7 @@ func (s *Service) podGroup(
 	clusterID, namespace string,
 	selector labels.Selector,
 	keep func(*unstructured.Unstructured) bool,
+	scope RelatedScope,
 ) (domain.RelatedGroup, bool) {
 	info, ok := s.clusters.LookupKind(clusterID, domain.KindPod)
 	if !ok {
@@ -290,7 +337,7 @@ func (s *Service) podGroup(
 		return domain.RelatedGroup{}, false
 	}
 
-	group := s.renderPods(ctx, clusterID, info, matched)
+	group := s.renderPods(ctx, clusterID, info, matched, scope)
 	// A read that stopped at the budget is a prefix whether or not the group
 	// itself hit one, and saying so is the difference between a short list and
 	// a wrong one.
@@ -303,7 +350,7 @@ func (s *Service) podGroup(
 // A field selector rather than a scan: this is the one related list that spans
 // every namespace, and asking the API server to do the filtering is the
 // difference between one node's pods and the whole cluster's crossing the wire.
-func (s *Service) podsOnNode(ctx context.Context, clusterID, node string) (domain.RelatedGroup, error) {
+func (s *Service) podsOnNode(ctx context.Context, clusterID, node string, scope RelatedScope) (domain.RelatedGroup, error) {
 	info, ok := s.clusters.LookupKind(clusterID, domain.KindPod)
 	if !ok {
 		return domain.RelatedGroup{}, fmt.Errorf("unknown resource type %q", domain.KindPod)
@@ -327,7 +374,7 @@ func (s *Service) podsOnNode(ctx context.Context, clusterID, node string) (domai
 		pods = append(pods, &list.Items[i])
 	}
 
-	group := s.renderPods(ctx, clusterID, info, pods)
+	group := s.renderPods(ctx, clusterID, info, pods, scope)
 	group.Namespaced = true
 	group.Truncated = group.Truncated || list.GetContinue() != ""
 	return group, nil
@@ -337,7 +384,7 @@ func (s *Service) podsOnNode(ctx context.Context, clusterID, node string) (domai
 //
 // The API has no field selector for spec.priorityClassName, so the read is a
 // bounded cluster-wide scan with client-side filtering.
-func (s *Service) podsWithPriorityClass(ctx context.Context, clusterID, className string) (domain.RelatedGroup, error) {
+func (s *Service) podsWithPriorityClass(ctx context.Context, clusterID, className string, scope RelatedScope) (domain.RelatedGroup, error) {
 	info, ok := s.clusters.LookupKind(clusterID, domain.KindPod)
 	if !ok {
 		return domain.RelatedGroup{}, fmt.Errorf("unknown resource type %q", domain.KindPod)
@@ -387,7 +434,7 @@ func (s *Service) podsWithPriorityClass(ctx context.Context, clusterID, classNam
 		return domain.RelatedGroup{}, nil
 	}
 
-	group := s.renderPods(ctx, clusterID, info, matched)
+	group := s.renderPods(ctx, clusterID, info, matched, scope)
 	group.Namespaced = true
 	group.Truncated = group.Truncated || truncated
 	return group, nil
@@ -400,8 +447,12 @@ func (s *Service) renderPods(
 	clusterID string,
 	info domain.KindInfo,
 	pods []*unstructured.Unstructured,
+	scope RelatedScope,
 ) domain.RelatedGroup {
-	usage := s.usageFor(ctx, clusterID, true)
+	var usage map[string]usageRow
+	if scope.Usage {
+		usage = s.usageFor(ctx, clusterID, true)
+	}
 
 	truncated := false
 	if len(pods) > relatedBudget {

@@ -15,12 +15,18 @@ type Limits struct {
 	maxGlobal int
 }
 
+// Phase-1 concurrency defaults.
+const (
+	MaxConcurrentPerGrant = 4
+	MaxConcurrentGlobal   = 8
+)
+
 // NewLimits creates limiters with the Phase-1 defaults.
 func NewLimits() *Limits {
 	return &Limits{
 		perGrant:  make(map[string]int),
-		maxGrant:  4,
-		maxGlobal: 8,
+		maxGrant:  MaxConcurrentPerGrant,
+		maxGlobal: MaxConcurrentGlobal,
 	}
 }
 

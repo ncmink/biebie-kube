@@ -94,10 +94,16 @@ const revokeRowDetail = computed(() => {
     return `Remove the unresolved remote credential for "${row.displayName}"?`
   }
   const pubCount = row.remotePublications.length
-  if (pubCount > 0) {
+  if (row.hasLocalCredential && pubCount > 0) {
     return `Revoke the access grant for "${row.displayName}" on ${row.clusterName}? This immediately invalidates its local stdio credential and ${pubCount} bound remote HTTP bearer credential(s).`
   }
-  return `Revoke the access grant for "${row.displayName}" on ${row.clusterName}? Its local stdio helper token will stop working immediately.`
+  if (pubCount > 0) {
+    return `Revoke the access grant for "${row.displayName}" on ${row.clusterName}? This immediately invalidates ${pubCount} bound remote HTTP bearer credential(s).`
+  }
+  if (row.hasLocalCredential) {
+    return `Revoke the access grant for "${row.displayName}" on ${row.clusterName}? Its local stdio helper token will stop working immediately.`
+  }
+  return `Revoke the access grant for "${row.displayName}" on ${row.clusterName}?`
 })
 
 const revokeAllDetail = computed(() => {
@@ -175,7 +181,7 @@ async function copyLocalConfig(grantId: string) {
 
 async function handleCopySetup(row: AgentAccessRow) {
   if (!row.grant) return
-  if (row.remotePublications.length > 0 && overview.value && !overview.value.helperAvailable) {
+  if (row.connectionKind === 'remote') {
     await copyText('Remote endpoint', effectiveRemoteEndpoint.value)
     return
   }
@@ -183,11 +189,41 @@ async function handleCopySetup(row: AgentAccessRow) {
     await copyLocalConfig(row.grant.id)
     return
   }
-  // Dual: if remote bearer exists and public endpoint configured, copy public endpoint, otherwise local config
-  if (remoteOverview.value?.publicEndpoint) {
-    await copyText('Remote endpoint', remoteOverview.value.publicEndpoint)
-  } else {
-    await copyLocalConfig(row.grant.id)
+  if (row.connectionKind === 'dual') {
+    if (overview.value && !overview.value.helperAvailable) {
+      await copyText('Remote endpoint', effectiveRemoteEndpoint.value)
+      return
+    }
+    if (remoteOverview.value?.publicEndpoint) {
+      await copyText('Remote endpoint', remoteOverview.value.publicEndpoint)
+    } else {
+      await copyLocalConfig(row.grant.id)
+    }
+  }
+}
+
+async function issueLocalFromDrawer(grantId: string) {
+  try {
+    await McpService.IssueMcpLocalCredential(grantId)
+    await refresh()
+    await copyLocalConfig(grantId)
+    ui.say('Local stdio credential issued and client configuration copied.', 'ok')
+  } catch (err) {
+    ui.say(message(err), 'bad')
+  }
+}
+
+async function revokeLocalFromDrawer(grantId: string) {
+  try {
+    const ok = await McpService.RevokeMcpLocalCredential(grantId)
+    if (!ok) {
+      ui.say('Local stdio credential already ended.', 'bad')
+      return
+    }
+    await refresh()
+    ui.say('Local stdio credential revoked. Underlying grant and remote bearer remain active.', 'ok')
+  } catch (err) {
+    ui.say(message(err), 'bad')
   }
 }
 
@@ -236,7 +272,7 @@ async function revokeSingleRemoteCredential(publicationId: string) {
       revealedBearer.value = null
     }
     await refresh()
-    ui.say('Remote credential revoked. Underlying local grant remains active.', 'ok')
+    ui.say('Remote credential revoked. Underlying grant remains active.', 'ok')
   } catch (err) {
     ui.say(message(err), 'bad')
   }
@@ -453,6 +489,7 @@ async function saveRemoteHostname(hostname: string) {
     <!-- Agent Permissions & Credentials Detail Modal -->
     <AgentDetailDrawer
       :row="inspectedRow"
+      :allow-new-grants="Boolean(overview?.enabled)"
       :local-helper-usable="Boolean(overview?.helperAvailable)"
       :remote-endpoint-url="effectiveRemoteEndpoint"
       :local-endpoint-url="remoteOverview?.localEndpoint || 'http://127.0.0.1:17890/mcp'"
@@ -460,6 +497,8 @@ async function saveRemoteHostname(hostname: string) {
       @close="closeInspect"
       @copy-local-config="copyLocalConfig"
       @copy-text="copyText"
+      @issue-local-credential="issueLocalFromDrawer"
+      @revoke-local-credential="revokeLocalFromDrawer"
       @issue-remote-credential="issueRemoteFromDrawer"
       @rotate-remote-credential="(pubId) => rotateRemoteCredential(pubId)"
       @revoke-remote-credential="revokeSingleRemoteCredential"

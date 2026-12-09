@@ -22,24 +22,27 @@ import (
 type renderer func(obj *unstructured.Unstructured) (domain.Health, string, map[string]string)
 
 var renderers = map[domain.Kind]renderer{
-	domain.KindPod:                   renderPod,
-	domain.KindDeployment:            renderDeployment,
-	domain.KindStatefulSet:           renderStatefulSet,
-	domain.KindDaemonSet:             renderDaemonSet,
-	domain.KindReplicaSet:            renderReplicaSet,
-	domain.KindJob:                   renderJob,
-	domain.KindCronJob:               renderCronJob,
-	domain.KindConfigMap:             renderConfigMap,
-	domain.KindSecret:                renderSecret,
-	domain.KindPodDisruptionBudget:   renderPDB,
-	domain.KindService:               renderService,
-	domain.KindIngress:               renderIngress,
-	domain.KindPersistentVolumeClaim: renderPVC,
-	domain.KindPersistentVolume:      renderPV,
-	domain.KindStorageClass:          renderStorageClass,
-	domain.KindNamespace:             renderNamespace,
-	domain.KindNode:                  renderNode,
-	domain.KindEvent:                 renderEvent,
+	domain.KindPod:                     renderPod,
+	domain.KindDeployment:              renderDeployment,
+	domain.KindStatefulSet:             renderStatefulSet,
+	domain.KindDaemonSet:               renderDaemonSet,
+	domain.KindReplicaSet:              renderReplicaSet,
+	domain.KindJob:                     renderJob,
+	domain.KindCronJob:                 renderCronJob,
+	domain.KindConfigMap:               renderConfigMap,
+	domain.KindSecret:                  renderSecret,
+	domain.KindHorizontalPodAutoscaler: renderHPA,
+	domain.KindPodDisruptionBudget:     renderPDB,
+	domain.KindService:                 renderService,
+	domain.KindEndpointSlice:           renderEndpointSlice,
+	domain.KindIngress:                 renderIngress,
+	domain.KindNetworkPolicy:           renderNetworkPolicy,
+	domain.KindPersistentVolumeClaim:   renderPVC,
+	domain.KindPersistentVolume:        renderPV,
+	domain.KindStorageClass:            renderStorageClass,
+	domain.KindNamespace:               renderNamespace,
+	domain.KindNode:                    renderNode,
+	domain.KindEvent:                   renderEvent,
 
 	domain.KindCustomResourceDefinition: renderCRD,
 }
@@ -132,6 +135,12 @@ func renderPod(obj *unstructured.Unstructured) (domain.Health, string, map[strin
 	switch {
 	case waitingReason != "":
 		health = domain.HealthCritical
+	case restarts >= 5:
+		// RestartCount is lifetime cumulative evidence, not a recent rate and
+		// not proof of an active crash loop. It still makes "healthy"
+		// misleading for a currently Ready pod with a significant stability
+		// history, so retain readiness in status and report warning health.
+		health = domain.HealthWarning
 	case phase == "Running" && ready == total && total > 0:
 		health = domain.HealthHealthy
 	case phase == "Succeeded":
@@ -295,12 +304,119 @@ func renderPDB(obj *unstructured.Unstructured) (domain.Health, string, map[strin
 	current := nestedInt(obj, "status", "currentHealthy")
 	desired := nestedInt(obj, "status", "desiredHealthy")
 	health := domain.HealthHealthy
+	status := "Allowed"
 	if desired > 0 && current < desired {
 		health = domain.HealthWarning
+		status = "InsufficientHealthy"
+	} else if expected := nestedInt(obj, "status", "expectedPods"); expected > 0 && nestedInt(obj, "status", "disruptionsAllowed") == 0 && desired > 0 {
+		health = domain.HealthWarning
+		status = "NoDisruptionsAllowed"
 	}
-	return health, "", map[string]string{
+	return health, status, map[string]string{
 		"minAvailable": displayOrNA(intOrString(obj, "spec", "minAvailable")),
 		"healthy":      fmt.Sprintf("%d/%d", current, desired),
+	}
+}
+
+func renderHPA(obj *unstructured.Unstructured) (domain.Health, string, map[string]string) {
+	current := nestedInt(obj, "status", "currentReplicas")
+	desired := nestedInt(obj, "status", "desiredReplicas")
+	maxReplicas := nestedInt(obj, "spec", "maxReplicas")
+
+	condStatus := map[string]string{}
+	for _, raw := range nestedSlice(obj, "status", "conditions") {
+		cm, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		ct, _, _ := unstructured.NestedString(cm, "type")
+		cs, _, _ := unstructured.NestedString(cm, "status")
+		if ct != "" {
+			condStatus[ct] = cs
+		}
+	}
+
+	health := domain.HealthUnknown
+	status := "Unknown"
+	switch {
+	case condStatus["AbleToScale"] == "False":
+		health, status = domain.HealthWarning, "UnableToScale"
+	case condStatus["ScalingActive"] == "False":
+		health, status = domain.HealthWarning, "ScalingInactive"
+	case condStatus["ScalingLimited"] == "True" && maxReplicas > 0 && current >= maxReplicas:
+		health, status = domain.HealthWarning, "ScalingLimited"
+	case desired != current:
+		health, status = domain.HealthProgress, "Scaling"
+	case condStatus["ScalingActive"] == "True" || (desired > 0 && current == desired):
+		health, status = domain.HealthHealthy, "Active"
+	}
+
+	return health, status, map[string]string{
+		"replicas": fmt.Sprintf("%d/%d", current, desired),
+		"max":      strconv.FormatInt(maxReplicas, 10),
+	}
+}
+
+func renderEndpointSlice(obj *unstructured.Unstructured) (domain.Health, string, map[string]string) {
+	addrType := nestedString(obj, "addressType")
+	endpoints := nestedSlice(obj, "endpoints")
+	if len(endpoints) == 0 {
+		return domain.HealthWarning, "Empty", map[string]string{
+			"addressType": addrType,
+			"endpoints":   "0/0",
+		}
+	}
+	ready, notReady, unknown := 0, 0, 0
+	for _, raw := range endpoints {
+		ep, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		rVal, found, _ := unstructured.NestedFieldNoCopy(ep, "conditions", "ready")
+		if !found || rVal == nil {
+			unknown++
+			continue
+		}
+		if b, ok := rVal.(bool); ok {
+			if b {
+				ready++
+			} else {
+				notReady++
+			}
+		} else {
+			unknown++
+		}
+	}
+
+	health := domain.HealthUnknown
+	status := "Unknown"
+	switch {
+	case ready == 0 && notReady == 0 && unknown > 0:
+		health, status = domain.HealthUnknown, "Unknown"
+	case ready == len(endpoints):
+		health, status = domain.HealthHealthy, "Ready"
+	case ready == 0 && notReady > 0:
+		health, status = domain.HealthCritical, "NotReady"
+	default:
+		health, status = domain.HealthWarning, "Partial"
+	}
+
+	return health, status, map[string]string{
+		"addressType": addrType,
+		"endpoints":   fmt.Sprintf("%d/%d", ready, len(endpoints)),
+	}
+}
+
+func renderNetworkPolicy(obj *unstructured.Unstructured) (domain.Health, string, map[string]string) {
+	labels, _, _ := unstructured.NestedStringMap(obj.Object, "spec", "podSelector", "matchLabels")
+	exprs := nestedSlice(obj, "spec", "podSelector", "matchExpressions")
+	selectorDesc := "all pods"
+	if len(labels) > 0 || len(exprs) > 0 {
+		selectorDesc = fmt.Sprintf("%d selector(s)", len(labels)+len(exprs))
+	}
+	// NetworkPolicy has no API enforcement status; never infer active connectivity.
+	return domain.HealthUnknown, "Defined", map[string]string{
+		"podSelector": selectorDesc,
 	}
 }
 

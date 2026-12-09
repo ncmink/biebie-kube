@@ -16,6 +16,11 @@ func Catalog() []domain.McpPermissionGroup {
 		d.Implemented = false
 		return d
 	}
+	evidence := func(id domain.McpResourcePermissionID, title, group, res, gk, gt string, cluster bool, optIn string) domain.McpPermissionDefinition {
+		d := impl(id, title, group, res, gk, gt, cluster, optIn)
+		d.EvidenceOnly = true
+		return d
+	}
 
 	workloads := []domain.McpPermissionDefinition{
 		impl(domain.PermPods, "Pods", "", "pods", "workloads", "Workloads", false, ""),
@@ -28,30 +33,33 @@ func Catalog() []domain.McpPermissionGroup {
 	}
 	networking := []domain.McpPermissionDefinition{
 		impl(domain.PermSvc, "Services", "", "services", "networking", "Networking", false, ""),
-		planned("networking.ingresses", "Ingresses", "networking.k8s.io", "ingresses", "networking", "Networking", false, ""),
-		planned("networking.endpointslices", "EndpointSlices", "discovery.k8s.io", "endpointslices", "networking", "Networking", false, ""),
-		planned("networking.networkpolicies", "NetworkPolicies", "networking.k8s.io", "networkpolicies", "networking", "Networking", false, ""),
+		impl(domain.PermIngresses, "Ingresses", "networking.k8s.io", "ingresses", "networking", "Networking", false, ""),
+		impl(domain.PermEndpointSlices, "EndpointSlices", "discovery.k8s.io", "endpointslices", "networking", "Networking", false, ""),
+		impl(domain.PermNetworkPolicies, "NetworkPolicies", "networking.k8s.io", "networkpolicies", "networking", "Networking", false, ""),
 	}
 	config := []domain.McpPermissionDefinition{
-		planned("configuration.configmaps", "ConfigMap metadata", "", "configmaps", "configuration", "Configuration", false, ""),
-		planned("configuration.hpa", "HorizontalPodAutoscalers", "autoscaling", "horizontalpodautoscalers", "configuration", "Configuration", false, ""),
-		planned("configuration.pdb", "PodDisruptionBudgets", "policy", "poddisruptionbudgets", "configuration", "Configuration", false, ""),
+		impl(domain.PermConfigMaps, "ConfigMap metadata", "", "configmaps", "configuration", "Configuration", false, ""),
+		impl(domain.PermHPA, "HorizontalPodAutoscalers", "autoscaling", "horizontalpodautoscalers", "configuration", "Configuration", false, ""),
+		impl(domain.PermPDB, "PodDisruptionBudgets", "policy", "poddisruptionbudgets", "configuration", "Configuration", false, ""),
 	}
 	storage := []domain.McpPermissionDefinition{
 		impl(domain.PermPVC, "PersistentVolumeClaims", "", "persistentvolumeclaims", "storage", "Storage", false, ""),
-		planned("storage.persistentvolumes", "PersistentVolumes", "", "persistentvolumes", "storage", "Storage", true, string(domain.McpCapClusterScopedInventory)),
-		planned("storage.storageclasses", "StorageClasses", "storage.k8s.io", "storageclasses", "storage", "Storage", true, string(domain.McpCapClusterScopedInventory)),
+		impl(domain.PermPersistentVolumes, "PersistentVolumes", "", "persistentvolumes", "storage", "Storage", true, string(domain.McpCapClusterScopedInventory)),
+		impl(domain.PermStorageClasses, "StorageClasses", "storage.k8s.io", "storageclasses", "storage", "Storage", true, string(domain.McpCapClusterScopedInventory)),
 	}
 	nodes := []domain.McpPermissionDefinition{
 		impl(domain.PermNodes, "Nodes", "", "nodes", "nodes", "Cluster infrastructure", true, string(domain.McpCapClusterScopedInventory)),
-		planned("nodes.capacity", "Node capacity summaries", "", "nodes", "nodes", "Cluster infrastructure", true, string(domain.McpCapClusterScopedInventory)),
+		impl(domain.PermNamespaces, "Namespace metadata", "", "namespaces", "nodes", "Cluster infrastructure", false, ""),
+		impl(domain.PermNodeCapacity, "Node capacity & accelerator headroom", "", "nodes", "nodes", "Cluster infrastructure", true, string(domain.McpCapClusterScopedInventory)),
 	}
 	observability := []domain.McpPermissionDefinition{
-		planned("events.warnings", "Warning events", "", "events", "observability", "Observability", false, ""),
-		planned("metrics.pods", "Pod metrics", "metrics.k8s.io", "pods", "observability", "Observability", false, ""),
+		evidence(domain.PermEvents, "Events — Explain Why evidence only", "", "events", "observability", "Observability", false, ""),
+		impl(domain.PermEventsRead, "Events — direct read (list & timeline)", "", "events", "observability", "Observability", false, ""),
+		impl(domain.PermMetrics, "Pod CPU & memory metrics (metrics.k8s.io)", "metrics.k8s.io", "pods", "observability", "Observability", false, ""),
 	}
 	gitops := []domain.McpPermissionDefinition{
-		planned("gitops.argocd", "Argo CD Applications", "argoproj.io", "applications", "gitops", "GitOps", false, ""),
+		impl(domain.PermGitOpsArgoCD, "Argo CD status & resource ownership", "argoproj.io", "applications", "gitops", "GitOps", false, ""),
+		impl(domain.PermGitOpsDrift, "GitOps drift vs cached repository mirror", "argoproj.io", "applications", "gitops", "GitOps", false, ""),
 	}
 	delivery := []domain.McpPermissionDefinition{
 		planned("delivery.rollouts", "Rollouts", "argoproj.io", "rollouts", "delivery", "Progressive Delivery", false, ""),
@@ -60,7 +68,8 @@ func Catalog() []domain.McpPermissionGroup {
 		planned("gpu.devices", "DeviceClasses", "resource.k8s.io", "deviceclasses", "gpu", "Device Intelligence", true, string(domain.McpCapClusterScopedInventory)),
 	}
 	cert := []domain.McpPermissionDefinition{
-		planned("cert.health", "Certificate health", "", "certificates", "cert", "Certificate Health", false, ""),
+		evidence(domain.PermCertHealth, "Certificate health (Explain Why evidence)", "certificates.k8s.io", "certificatesigningrequests", "cert", "Certificate Health", true, string(domain.McpCapClusterScopedInventory)),
+		impl(domain.PermCertHealthRead, "Certificate health report (cluster-wide metadata)", "certificates.k8s.io", "certificatesigningrequests", "cert", "Certificate Health", true, string(domain.McpCapClusterScopedInventory)),
 	}
 
 	return []domain.McpPermissionGroup{

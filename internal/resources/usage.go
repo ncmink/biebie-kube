@@ -217,6 +217,18 @@ func (s *Service) usageSnapshot(clusterID string) (map[string]usageRow, *time.Ti
 	return state.rows, &fetched
 }
 
+// UsageCacheAgeSec reports seconds since the cluster usage cache was refreshed.
+func (s *Service) UsageCacheAgeSec(clusterID string) *int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state, ok := s.usage[clusterID]
+	if !ok || state.fetched.IsZero() {
+		return nil
+	}
+	sec := int64(time.Since(state.fetched).Seconds())
+	return &sec
+}
+
 func (s *Service) usageFetchedAt(clusterID string) *time.Time {
 	s.mu.Lock()
 	defer s.mu.Unlock()

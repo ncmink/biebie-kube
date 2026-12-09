@@ -13,6 +13,7 @@ import {
 
 const props = defineProps<{
   row: AgentAccessRow | null
+  allowNewGrants: boolean
   localHelperUsable: boolean
   remoteEndpointUrl: string
   localEndpointUrl: string
@@ -23,6 +24,8 @@ const emit = defineEmits<{
   close: []
   copyLocalConfig: [grantId: string]
   copyText: [label: string, value: string]
+  issueLocalCredential: [grantId: string]
+  revokeLocalCredential: [grantId: string]
   issueRemoteCredential: [grantId: string, lifetimeMin: number]
   rotateRemoteCredential: [publicationId: string]
   revokeRemoteCredential: [publicationId: string]
@@ -70,7 +73,9 @@ function envKind(raw: string): EnvironmentKind {
                 :class="
                   row.status === 'unresolved' || row.status === 'expired'
                     ? 'border-bad/40 bg-bad/15 text-bad'
-                    : 'border-ok/40 bg-ok/15 text-ok'
+                    : row.status === 'expiring' || row.status === 'no_credentials'
+                      ? 'border-warn/40 bg-warn/15 text-warn'
+                      : 'border-ok/40 bg-ok/15 text-ok'
                 "
               >
                 {{ row.statusLabel }}
@@ -200,9 +205,9 @@ function envKind(raw: string): EnvironmentKind {
             </p>
           </div>
 
-          <!-- 1. Local bridge credential -->
+          <!-- 1. Local bridge credential (shown only when actually issued) -->
           <div
-            v-if="row.grant"
+            v-if="row.grant && row.hasLocalCredential"
             class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface-2/60 px-3.5 py-2.5"
           >
             <div>
@@ -211,13 +216,43 @@ function envKind(raw: string): EnvironmentKind {
                 Bound to local OS socket · Expires with grant ({{ formatRemainingDuration(row.grant.remainingLifetimeS) }})
               </p>
             </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                class="rounded-lg border border-line px-2.5 py-1 text-[11px] text-ink hover:border-brand/50 disabled:opacity-40"
+                :disabled="!localHelperUsable"
+                @click="emit('copyLocalConfig', row.grant.id)"
+              >
+                Copy client config
+              </button>
+              <button
+                v-if="row.remotePublications.length > 0"
+                type="button"
+                class="rounded-lg border border-line px-2 py-1 text-[11px] text-bad hover:border-bad/50"
+                title="Revokes only this local stdio credential; remote HTTP bearer access remains active."
+                @click="emit('revokeLocalCredential', row.grant.id)"
+              >
+                Revoke local
+              </button>
+            </div>
+          </div>
+
+          <!-- Explicit opt-in to issue a local stdio credential when grant is currently Remote-only -->
+          <div
+            v-else-if="row.grant && !row.hasLocalCredential"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-line bg-surface-2/30 px-3.5 py-2.5"
+          >
+            <div class="text-[11px] text-ink-muted">
+              No local stdio credential issued for this grant.
+            </div>
             <button
               type="button"
-              class="rounded-lg border border-line px-2.5 py-1 text-[11px] text-ink hover:border-brand/50 disabled:opacity-40"
-              :disabled="!localHelperUsable"
-              @click="emit('copyLocalConfig', row.grant.id)"
+              class="rounded-lg border border-line px-2.5 py-1 text-[11px] font-medium text-ink hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-40"
+              :disabled="!allowNewGrants || !localHelperUsable"
+              :title="!allowNewGrants ? 'Enable Allow new grants to issue credentials' : !localHelperUsable ? 'Local helper binary is unavailable' : 'Explicitly issue a local stdio credential alongside this grant'"
+              @click="emit('issueLocalCredential', row.grant.id)"
             >
-              Copy client config
+              Issue local credential
             </button>
           </div>
 
@@ -256,7 +291,7 @@ function envKind(raw: string): EnvironmentKind {
                 <button
                   type="button"
                   class="rounded-lg border border-line px-2 py-1 text-[11px] text-bad hover:border-bad/50"
-                  title="Revokes only this remote bearer; local stdio access remains active."
+                  :title="row.hasLocalCredential ? 'Revokes only this remote bearer; local stdio access remains active.' : 'Revokes this remote bearer credential.'"
                   @click="emit('revokeRemoteCredential', pub.id)"
                 >
                   Revoke bearer
@@ -285,7 +320,9 @@ function envKind(raw: string): EnvironmentKind {
               </select>
               <button
                 type="button"
-                class="rounded-lg border border-line px-2.5 py-1 text-[11px] font-medium text-ink hover:border-brand/50"
+                class="rounded-lg border border-line px-2.5 py-1 text-[11px] font-medium text-ink hover:border-brand/50 disabled:cursor-not-allowed disabled:opacity-40"
+                :disabled="!allowNewGrants"
+                :title="!allowNewGrants ? 'Enable Allow new grants to issue credentials' : 'Explicitly issue a remote HTTP bearer credential for this grant'"
                 @click="emit('issueRemoteCredential', row.grant.id, newRemoteTtl)"
               >
                 Issue remote bearer
@@ -354,11 +391,17 @@ function envKind(raw: string): EnvironmentKind {
       <!-- Footer: clear distinction between revoking a credential vs revoking the grant -->
       <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-2 px-5 py-3">
         <span class="text-[11px] text-ink-faint">
-          <template v-if="row.grant && row.remotePublications.length > 0">
+          <template v-if="row.grant && row.hasLocalCredential && row.remotePublications.length > 0">
             Revoking the grant ends both local stdio and {{ row.remotePublications.length }} remote credential(s).
           </template>
-          <template v-else-if="row.grant">
+          <template v-else-if="row.grant && row.remotePublications.length > 0">
+            Revoking the grant immediately invalidates {{ row.remotePublications.length }} bound remote HTTP credential(s).
+          </template>
+          <template v-else-if="row.grant && row.hasLocalCredential">
             Revoking the grant immediately invalidates its local helper token.
+          </template>
+          <template v-else-if="row.grant">
+            Removes this authorization grant.
           </template>
           <template v-else>
             Removes this orphaned remote credential record.

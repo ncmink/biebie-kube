@@ -54,6 +54,16 @@ shows under Allocated resources for those names.
 - Workloads that use **DRA ResourceClaims only** (no extended resource in the
   pod spec) are not counted yet.
 
+## MCP (`get_node_capacity`, OI-04)
+
+Agent grants with `nodes.capacity` + `nodes.nodes` + `cluster_scoped_inventory` expose the same
+scheduler accounting as this page through `get_node_capacity`. The MCP projection returns
+**aggregate per-node numbers only**—no pod names, namespaces, or container details.
+Live node CPU/memory **usage** is not part of the MCP surface in this release, and no grant
+permission unlocks it, so it is exported as `nodeUsageMetrics: "not_exposed"` (not
+`withheld_by_grant`). Allocatable capacity, requests and limits are unaffected. DRA-only
+workloads remain uncounted.
+
 ## When data is missing
 
 - No metrics-server: usage columns stay empty; requests and pod counts still

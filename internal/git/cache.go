@@ -50,6 +50,16 @@ func DefaultRoot() (string, error) {
 type Tree struct {
 	dir    string
 	commit string
+	// offline trees never reach a remote, not even to fill in objects a
+	// partial clone left behind.
+	offline bool
+}
+
+func (t *Tree) git(ctx context.Context, args ...string) ([]byte, error) {
+	if t.offline {
+		return runOffline(ctx, t.dir, args...)
+	}
+	return run(ctx, t.dir, args...)
 }
 
 // Commit is the object every read in this tree came from.
@@ -78,12 +88,33 @@ func (c *Cache) Open(ctx context.Context, remote Remote, revision Revision) (*Tr
 	if err := fetch(ctx, dir, remote); err != nil {
 		return nil, err
 	}
+	return treeAtRevision(ctx, &Tree{dir: dir}, revision)
+}
 
-	commit, err := resolve(ctx, dir, revision)
+// OpenCached reads an existing mirror without clone, fetch or network I/O.
+// The returned tree reads only objects already on disk; an object the mirror
+// does not hold is reported missing rather than fetched.
+func (c *Cache) OpenCached(ctx context.Context, remote Remote, revision Revision) (*Tree, error) {
+	unlock := c.lock(remote)
+	defer unlock()
+
+	dir := filepath.Join(c.root, directoryFor(remote))
+	if _, err := os.Stat(filepath.Join(dir, "HEAD")); err != nil {
+		return nil, &Error{
+			Kind:    ErrorFailed,
+			Message: "No local mirror exists for this repository.",
+		}
+	}
+	return treeAtRevision(ctx, &Tree{dir: dir, offline: true}, revision)
+}
+
+func treeAtRevision(ctx context.Context, tree *Tree, revision Revision) (*Tree, error) {
+	commit, err := resolve(ctx, tree, revision)
 	if err != nil {
 		return nil, err
 	}
-	return &Tree{dir: dir, commit: commit}, nil
+	tree.commit = commit
+	return tree, nil
 }
 
 // mirror creates the bare clone if this repository has not been read before.
@@ -137,12 +168,12 @@ func fetch(ctx context.Context, dir string, remote Remote) error {
 }
 
 // resolve turns a branch, tag or commit into the commit it names.
-func resolve(ctx context.Context, dir string, revision Revision) (string, error) {
+func resolve(ctx context.Context, tree *Tree, revision Revision) (string, error) {
 	// `^{commit}` peels an annotated tag to the commit underneath it, so a
 	// revision that names a tag reads its tree rather than the tag object.
 	// The caret is written here rather than accepted from the cluster, which
 	// is why ParseRevision refuses it in input.
-	out, err := run(ctx, dir, "rev-parse", "--verify", "--quiet", "--end-of-options",
+	out, err := tree.git(ctx, "rev-parse", "--verify", "--quiet", "--end-of-options",
 		revision.String()+"^{commit}")
 	missing := &Error{
 		Kind:    ErrorNoRevision,
@@ -178,7 +209,7 @@ func (t *Tree) List(ctx context.Context, dir Path) ([]Entry, error) {
 		args = append(args, "--", dir.String()+"/")
 	}
 
-	out, err := run(ctx, t.dir, args...)
+	out, err := t.git(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -189,9 +220,33 @@ func (t *Tree) List(ctx context.Context, dir Path) ([]Entry, error) {
 	for _, record := range strings.Split(string(out), "\x00") {
 		if entry, ok := parseEntry(record); ok {
 			entries = append(entries, entry)
+		} else if t.offline && missingBlob(record) {
+			// A partial clone prints a size it could not read as "BAD".
+			// Skipping the file would turn "not on disk" into "not declared".
+			return nil, ErrMirrorIncomplete
 		}
 	}
 	return entries, nil
+}
+
+// ErrMirrorIncomplete reports an offline tree whose mirror lacks some file
+// contents at the resolved commit.
+var ErrMirrorIncomplete = &Error{
+	Kind:    ErrorFailed,
+	Message: "The local mirror does not hold every file at this revision, and it is not fetched for this request.",
+}
+
+func missingBlob(record string) bool {
+	head, name, found := strings.Cut(record, "\t")
+	if !found || name == "" {
+		return false
+	}
+	fields := strings.Fields(head)
+	if len(fields) != 4 || fields[1] != "blob" {
+		return false
+	}
+	_, err := strconv.ParseInt(fields[3], 10, 64)
+	return err != nil
 }
 
 // parseEntry reads one `ls-tree --long` record: mode, type, object and size,
@@ -217,7 +272,7 @@ func parseEntry(record string) (Entry, bool) {
 func (t *Tree) Read(ctx context.Context, file string) ([]byte, error) {
 	// The argument begins with a resolved commit hash, so a file whose name
 	// starts with a dash cannot turn into an option.
-	return run(ctx, t.dir, "cat-file", "blob", t.commit+":"+file)
+	return t.git(ctx, "cat-file", "blob", t.commit+":"+file)
 }
 
 // lock serialises work on one mirror.

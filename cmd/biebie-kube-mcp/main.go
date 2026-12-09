@@ -18,6 +18,7 @@ import (
 
 	"biebie-kube/internal/domain"
 	"biebie-kube/internal/mcp/bridge"
+	"biebie-kube/internal/mcp/tools"
 	"biebie-kube/internal/store"
 )
 
@@ -58,62 +59,35 @@ func main() {
 }
 
 func loadToken(grantID string) ([]byte, error) {
+	if grantID == "" || strings.ContainsAny(grantID, `/\`) || !strings.HasPrefix(grantID, "mcp_") || strings.Contains(grantID, "..") {
+		return nil, fmt.Errorf("invalid grant id")
+	}
 	dir, err := store.McpDataDir()
 	if err != nil {
 		return nil, err
 	}
 	path := filepath.Join(dir, grantID+".token")
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, fmt.Errorf("grant token file is unavailable")
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("grant token path is not a regular file")
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("grant token file: %w", err)
+		return nil, fmt.Errorf("grant token file is unreadable")
 	}
 	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
-	if err != nil {
-		return nil, err
+	if err != nil || len(decoded) == 0 {
+		return nil, fmt.Errorf("grant token file is malformed")
 	}
 	return decoded, nil
 }
 
 func registerTools(server *sdkmcp.Server, token []byte) {
-	sdkmcp.AddTool(server, &sdkmcp.Tool{
-		Name:        string(domain.McpToolListSharedClusters),
-		Description: "List clusters and namespaces covered by this grant",
-	}, func(ctx context.Context, _ *sdkmcp.CallToolRequest, _ struct{}) (*sdkmcp.CallToolResult, any, error) {
-		return callTool(ctx, token, domain.McpToolListSharedClusters, nil)
-	})
-
-	type listArgs struct {
-		ClusterID string `json:"clusterId" jsonschema:"required"`
-		Kind      string `json:"kind" jsonschema:"required"`
-		Namespace string `json:"namespace" jsonschema:"required"`
-		Cursor    string `json:"cursor,omitempty"`
-	}
-	sdkmcp.AddTool(server, &sdkmcp.Tool{
-		Name:        string(domain.McpToolListResources),
-		Description: "List safe resource summaries for one namespace page",
-	}, func(ctx context.Context, _ *sdkmcp.CallToolRequest, args listArgs) (*sdkmcp.CallToolResult, any, error) {
-		return callTool(ctx, token, domain.McpToolListResources, args)
-	})
-
-	type refArgs struct {
-		ClusterID   string `json:"clusterId" jsonschema:"required"`
-		Kind        string `json:"kind" jsonschema:"required"`
-		Namespace   string `json:"namespace" jsonschema:"required"`
-		Name        string `json:"name" jsonschema:"required"`
-		ExpectedUID string `json:"expectedUid,omitempty"`
-	}
-	sdkmcp.AddTool(server, &sdkmcp.Tool{
-		Name:        string(domain.McpToolGetResourceSummary),
-		Description: "Fetch one safe resource summary",
-	}, func(ctx context.Context, _ *sdkmcp.CallToolRequest, args refArgs) (*sdkmcp.CallToolResult, any, error) {
-		return callTool(ctx, token, domain.McpToolGetResourceSummary, args)
-	})
-
-	sdkmcp.AddTool(server, &sdkmcp.Tool{
-		Name:        string(domain.McpToolExplainResource),
-		Description: "Explain Why for one resource using safe projections",
-	}, func(ctx context.Context, _ *sdkmcp.CallToolRequest, args refArgs) (*sdkmcp.CallToolResult, any, error) {
-		return callTool(ctx, token, domain.McpToolExplainResource, args)
+	tools.Register(server, func(ctx context.Context, tool domain.McpTool, params any) (*sdkmcp.CallToolResult, any, error) {
+		return callTool(ctx, token, tool, params)
 	})
 }
 

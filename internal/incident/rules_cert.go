@@ -2,6 +2,8 @@ package incident
 
 import (
 	"fmt"
+	"strconv"
+	"time"
 
 	"biebie-kube/internal/domain"
 )
@@ -24,6 +26,7 @@ func certRules(bundle EvidenceBundle) []domain.IncidentFinding {
 					fmt.Sprintf("Ready=%v", bundle.Node.Ready),
 					fmt.Sprintf("Kubelet client NotAfter: %v", bundle.CertClient.NotAfter),
 				},
+				Facts: certExpiryFacts(bundle),
 				NextSteps: []string{
 					"List pending CSRs for this node",
 					"Check kubelet logs for certificate rotation errors",
@@ -40,9 +43,18 @@ func certRules(bundle EvidenceBundle) []domain.IncidentFinding {
 				Summary:         fmt.Sprintf("Certificate signing request %q %s", csr.Name, csr.State),
 				Explanation:     "A denied or failed CSR blocks kubelet certificate rotation.",
 				ConfidenceClass: domain.IncidentConfidenceConfirmed,
+				Facts:           []domain.IncidentFact{fact(FactCSR, csr.Name), fact(FactCSRState, csr.State)},
 				NextSteps:       []string{"Inspect CSR conditions and kube-controller-manager logs"},
 			})
 		}
+	}
+	return out
+}
+
+func certExpiryFacts(bundle EvidenceBundle) []domain.IncidentFact {
+	out := []domain.IncidentFact{fact(FactNodeReady, strconv.FormatBool(bundle.Node.Ready))}
+	if bundle.CertClient.NotAfter != nil {
+		out = append(out, fact(FactCertNotAfter, bundle.CertClient.NotAfter.UTC().Format(time.RFC3339)))
 	}
 	return out
 }

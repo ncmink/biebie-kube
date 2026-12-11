@@ -83,3 +83,7 @@ Launch the **packaged** app (production channel). With a disposable grant, call 
 Record Desktop SHA-256 and the sanitized capabilities JSON in `docs/mcp-release-readiness.md` §14.
 
 Do not treat `modified=true` dev builds or dirty-tree task stamps as release proof.
+
+### RC record (2026-12-11)
+
+Executed per checklist above on clean tree `6ba8217` (baseline `aa8cca2`). Desktop/helper SHA-256 and dependency provenance are in release-readiness §14. Packaged stdio round-trip and live `get_grant_capabilities` were **not** completed on this host (no local grant token; loopback HTTP disabled).

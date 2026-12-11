@@ -1,6 +1,7 @@
 # MCP Operational Intelligence — Release Readiness (OI-RC)
 
-- Date: 2026-11-28 (final HTTPS acceptance recorded; implementation frozen)
+- Date: 2026-12-11 (MCP baseline accepted; macOS RC artifact recorded)
+- **Implementation baseline (Option A):** git `aa8cca2edfd29316a10d03b4ed0abf696ff30bb5` — frozen at 13 tools / 20 kinds; no history rewrite
 - Scope: OI-00 … OI-06 implementation freeze, OI-RC.1 corrective stabilization, OI-RC.2 correctness and final integration, OI-RC.3 contract consistency and build provenance
 - Feature freeze: **13 tools, 20 listable kinds; no OI-07**, no new MCP tools, no mutations, no GPU/DRA/llm-d/Rollouts/OAuth/Tobiro P3/biebie-protocol changes
 
@@ -13,7 +14,7 @@
 | Full repository `go test ./...` on macOS host (non-sandbox)? | **Verified** (2026-11-28) |
 | Live HTTPS contract (tests 2–4)? | **Test 4: all 13 tools callable; N8/N9 live-verified; N1/N5/N6 no regression; 401/no-store for bad bearer; drift `cache_miss` not counted as comparison** (direct HTTPS; not Grok) |
 | Live Grok smoke? | **Test 1 (Grok): 11/13 called; GitOps “tool not found”. Grok connector still **not verified** after test 4** |
-| Running binary matches clean RC revision? | **Not demonstrated** — acceptance used dev/build with `modified=true` possible until §14 clean-tree RC build + `get_grant_capabilities` with `modified: false` |
+| Running binary matches clean RC revision? | **Partially demonstrated (2026-12-11)** — packaged `.app` built from clean tree `6ba8217` with `buildModified=false` and stamped revision `6ba8217` (see §14). Live `get_grant_capabilities` **not observed** (no local grant token in production data dir). |
 | Linux AppImage / Windows MSIX helper bundling in pipeline? | **Packaging scripts updated; native package build Not executed on this host** |
 | **Production-ready declaration?** | **No-go until external live gates and native AppImage/MSIX verification complete** |
 
@@ -91,7 +92,7 @@ All **20** listable kinds have positive-allowlist projections and authorization 
 
 | Platform / package | Helper bundled | Runtime MCP verified |
 |---|---|---|
-| macOS `.app` (darwin:package) | **Yes** (prior Verified 2026-11-27) | **Prior Verified**; this RC session: helper build Verified, live grant call **Not executed** |
+| macOS `.app` (darwin:package) | **Yes** | **Verified (2026-12-11):** `darwin:package` `APP_VERSION=0.2.24`; bundled helper; release `--print-data-dir` → `~/Library/Application Support/biebie-kube/mcp`; Desktop running from packaged path confirmed before quit |
 | Windows NSIS | **Yes** | **Not executed** (native Windows) — compile-only cross-build Verified |
 | Windows MSIX | **Pipeline updated** to stage `biebie-kube-mcp.exe` | **Not executed** — requires Windows `makeappx` / msix tooling |
 | Linux deb/rpm/arch (nfpm) | **Yes** | **Not executed** on this host |
@@ -130,11 +131,11 @@ Environment: macOS Darwin 25.6, host network/filesystem unrestricted for suite r
 | `wails3 generate bindings -ts -i` | **Verified** | 13 tools + GitOps perms in bindings |
 | `git diff --check` | **Verified** | Clean |
 | Windows `GOOS=windows go test -c ./cmd/biebie-kube-mcp` | **Verified (compile-only)** | Success |
-| Packaged stdio with live grant | **Not executed** | Helper built; no disposable grant issued this session |
-| Loopback Streamable HTTP live | **Not executed** | Requires running desktop |
+| Packaged stdio with live grant | **Not executed** | Packaged helper rejects missing token cleanly; no `mcp_*.token` in production data dir |
+| Loopback Streamable HTTP live | **Not executed** | Packaged desktop started with remote transport **disabled** (no loopback listener) |
 | Public HTTPS tunnel | **Pending external operator** | — |
 | Grok connector | **Failed / corrective retest pending** | Operator: 11/13 successful; GitOps tools “tool not found”; no observed leakage, rate limiting, or timeout |
-| `darwin:package` this session | **Not executed** | Prior Verified 2026-11-27 |
+| `darwin:package` this session | **Verified (2026-12-11)** | Clean tree `6ba8217`; see §14 SHAs |
 | AppImage native build | **Not executed** | Scripts updated only |
 | MSIX native build | **Not executed** / **Unsupported** on macOS host | Scripts updated only |
 
@@ -246,7 +247,7 @@ Each external gate is separate; none is implied by another.
 5. Native Windows MSIX install verifying helper beside EXE (**Not executed**).
 6. Real cached Git comparison on a disposable fixture (**Not executed**); `cache_miss` alone does not count.
 7. Revoke or rotate every remote bearer ever passed literally in process arguments (**Operator action; not verifiable from the repository**).
-8. RC build from a clean committed tree, observed live through `get_grant_capabilities` with `revisionSource` set, the tested revision and `modified: false` (**Not executed** — procedure §14).
+8. RC build from a clean committed tree with `modified: false` (**Verified** §14). Live `get_grant_capabilities` JSON with matching revision (**Not executed** — no disposable grant on host).
 9. Live expired and revoked bearer checks on the published endpoint (**Not executed**; automated tests pass).
 10. Exhaustive redaction matrix on real cluster data (**Not executed**).
 
@@ -264,51 +265,18 @@ Each external gate is separate; none is implied by another.
 
 Production **NO-GO**. Development / observe-only pilot **GO WITH CONDITIONS**.
 
-## 13. Proposed release commit plan (not executed)
+## 13. Accepted git baseline (Option A — no history rewrite)
 
-Working tree at audit: **136 paths** changed vs `93b6063` (67 tracked modifications, 69 untracked). **No credentials, kubeconfig, or live `mcp_*.token` / `rmcp_*` secrets** were found in the diff inventory (test fixtures only). **Do not commit:** `bin/`, `dist/`, `*.app`, `.token`, local MCP data, or `updater-key.pem` rotation without operator intent.
+Operator accepted **Option A:** MCP implementation and documentation land on `master` as:
 
-Suggested commits after operator approval (single squashed commit is acceptable if preferred):
+| Commit | Role |
+|---|---|
+| `009c33f` | MCP Phase 1 (stdio, grants, bridge) |
+| `93b6063` | Remote transport + Agent Access UI |
+| `aa8cca2` | **MCP operational intelligence freeze** — 13 tools, 20 kinds, tests, docs |
+| `6ba8217` | Chore only — remove unused `.tmp-iconwork` stub (RC build parent) |
 
-### Commit A — MCP operational intelligence implementation
-
-**Message:** `feat(mcp): operational intelligence, 13 tools, remote transport, grant v2`
-
-**Include:** `core.go`, `service_mcp.go`, `cmd/biebie-kube-mcp/`, `internal/mcp/**`, `internal/incident/**` (MCP paths), `internal/domain/mcp*.go`, `internal/domain/incident.go`, `internal/domain/gitops.go` (MCP-facing), `internal/resources/{capacity_snapshot,cluster_collect,events_mcp,metrics_mcp,pod_test.go}` and related MCP edits in `capacity.go`, `overview.go`, `pod.go`, `related.go`, `render*.go`, `usage.go`, `internal/argocd/summaries.go`, `internal/gitops/**`, `internal/git/cache*.go`, `internal/git/git.go` (cache-only MCP gates).
-
-### Commit B — Security and transport hardening
-
-**Message:** `fix(mcp): grant isolation, remote bearer, sanitized errors, Git cache-only`
-
-Already largely overlapping with A; merge into A if one commit.
-
-### Commit C — Agent Access UI
-
-**Message:** `feat(ui): Agent Access wizard, remote credentials, auto-connect on grant`
-
-**Include:** `frontend/src/components/settings/**` (Agent Access), `frontend/src/components/settings/SettingsAgentAccess.vue`, `frontend/package.json`, `frontend/tsconfig.json`, `frontend/scripts/run-tests.mjs`, `agentAccess.test.ts`, `agentAccessController.ts`.
-
-**Note:** Regenerate Wails TS bindings (`wails3 generate bindings -ts -i`) if not already reflected in tracked bindings output before commit.
-
-### Commit D — Build and packaging provenance
-
-**Message:** `build: stamp MCP build revision/modified in Taskfiles; bundle mcp-helper`
-
-**Include:** `Taskfile.yml`, `build/{darwin,linux,windows}/Taskfile.yml`, `build/linux/appimage/build.sh`, `internal/store/datadir_*.go`.
-
-### Commit E — Tests
-
-**Message:** `test(mcp): OI-RC contract matrix and regression suites`
-
-All `internal/mcp/*_test.go`, `cmd/biebie-kube-mcp/token_test.go`, `internal/gitops/*_test.go`, `internal/mcp/export/*_test.go`, etc.
-
-### Commit F — Documentation
-
-**Message:** `docs(mcp): operational intelligence, release readiness, live acceptance`
-
-**Include:** `docs/mcp-*.md`, `docs/mcp-setup.md` (if split), `docs/mcp-phase2-progress.md`, `docs/mcp-remote-transport-design.md`, `docs/certificate-health-design.md`, `docs/node-capacity.md` (MCP cross-refs only).
-
-**Exclude unless operator confirms:** unrelated repos/paths outside `biebie-kube/`.
+No squashed `feat`/`docs` split was performed. **Do not commit:** `bin/`, `frontend/dist/`, `*.app`, `.token`, local MCP data. `updater-key.pem` remains a **public** verification key (tracked by design).
 
 ## 14. Clean RC build procedure (operator)
 
@@ -340,6 +308,34 @@ go version -m "$DESKTOP" | rg 'buildRevision|buildModified'
 ```
 
 Record Desktop SHA-256 and capabilities JSON in this file after execution. **Do not** use a dirty-tree dev binary as release proof.
+
+### §14 execution record (2026-12-11)
+
+| Field | Value |
+|---|---|
+| Host | macOS Darwin 25.6, arm64 |
+| RC build commit | `6ba8217bec12249153dbdd704fae650343d6ce75` (clean `git status --porcelain`) |
+| MCP implementation baseline | `aa8cca2edfd29316a10d03b4ed0abf696ff30bb5` |
+| `APP_VERSION` | `0.2.24` |
+| Taskfile stamp | `buildRevision=6ba8217…`, `buildModified=false` (embedded in Desktop binary strings) |
+| Desktop SHA-256 | `77c7e51c49f4b53172df695dca1081503778c978bed5603000b769a65816f9a4` |
+| Helper SHA-256 | `6b3ee124cec4b0ba2fb63515c30b051aa2058e7ed24c28c8155ff094fd0f3741` |
+| Helper data dir (packaged) | `~/Library/Application Support/biebie-kube/mcp` |
+| Pre-test suite | `go test ./...`, MCP race, `npm test`, `npm run build` — **pass** |
+| `TestOIRCThirteenToolsRegistered` | **pass** |
+| Packaged stdio MCP round-trip | **Not executed** — no local `mcp_*.token`; helper exits before serving |
+| Packaged loopback HTTP | **Not executed** — default settings; no listener on `17890` |
+| Live `get_grant_capabilities` | **Not executed** — requires disposable grant issued in UI |
+| Serving artifact under test | Packaged `bin/biebie-kube.app` (process path verified while app was running) |
+
+### Dependency provenance (`biebie-protocol`)
+
+| Item | Value |
+|---|---|
+| Module | `github.com/ncmink/biebie-protocol v0.0.0` |
+| `replace` | `../biebie-protocol` (monorepo side-by-side; intentional per `go.mod` comment) |
+| Resolved sibling commit at RC | `2f9ca31c4f36a07f1ad2fa39106b10ebdd1eb061` (clean sibling tree) |
+| Release implication | macOS package links the **local replace**, not a published module version — same as dev builds in this workspace layout |
 
 ## 15. Related documents
 

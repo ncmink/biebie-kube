@@ -194,3 +194,12 @@ Validation passed: full Go suite, race suites, frontend, bindings, helper isolat
 | Grok connector | **Pending** |
 
 Implementation complete. External release validation continues separately.
+
+### MCP implementation closure (2026-12-11)
+
+| Item | Status |
+|---|---|
+| Git baseline | **Accepted** — `aa8cca2` (Option A, no rewrite) |
+| macOS RC artifact | **Built** — commit `6ba8217`, `modified=false`, SHAs in [`mcp-release-readiness.md`](./mcp-release-readiness.md) §14 |
+| OI-07 / new tools | **Closed** — no further MCP implementation unless release-blocking defect |
+| Next track | **AI-00** — AI Infrastructure Intelligence Architecture (separate git worktree) |
